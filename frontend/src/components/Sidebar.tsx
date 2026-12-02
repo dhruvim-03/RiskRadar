@@ -8,7 +8,7 @@ import {
   LogOut,
   Sun,
   Moon,
-  ShieldAlert,
+  Radar,
   Menu,
   X,
   UserCheck
@@ -28,10 +28,10 @@ export const Sidebar: React.FC = () => {
   };
 
   const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+    `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
       isActive
-        ? 'bg-primary text-white shadow-sm'
-        : 'text-muted hover:text-text hover:bg-slate-100 dark:hover:bg-slate-800/60'
+        ? 'bg-white/12 text-white shadow-inner ring-1 ring-white/10'
+        : 'text-slate-400 hover:text-white hover:bg-white/[0.07]'
     }`;
 
   const closeMobile = () => setMobileOpen(false);
@@ -41,10 +41,10 @@ export const Sidebar: React.FC = () => {
       {/* Mobile top bar */}
       <div className="md:hidden flex items-center justify-between p-4 bg-surface border-b border-border sticky top-0 z-30">
         <div className="flex items-center gap-2.5">
-          <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
-            <ShieldAlert className="w-5 h-5" />
+          <div className="p-1.5 rounded-lg bg-cyan-400/15 text-cyan-300">
+            <Radar className="w-5 h-5" />
           </div>
-          <span className="font-bold tracking-tight text-base">FraudGuard</span>
+          <span className="font-bold tracking-tight text-base text-text">RiskRadar</span>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -58,6 +58,8 @@ export const Sidebar: React.FC = () => {
             onClick={() => setMobileOpen(!mobileOpen)}
             className="p-2 rounded-lg text-muted hover:text-text hover:bg-slate-100 dark:hover:bg-slate-800"
             aria-label="Toggle menu"
+            aria-expanded={mobileOpen}
+            aria-controls="primary-navigation"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -66,34 +68,36 @@ export const Sidebar: React.FC = () => {
 
       {/* Backdrop for mobile */}
       {mobileOpen && (
-        <div
-          className="md:hidden fixed inset-0 bg-black/50 z-40"
+        <button
+          type="button"
+          className="md:hidden fixed inset-0 bg-black/50 z-40 cursor-default"
           onClick={closeMobile}
+          aria-label="Close navigation menu"
         />
       )}
 
       {/* Persistent Sidebar (desktop) & Collapsible Drawer (mobile) */}
       <aside
-        className={`fixed md:sticky top-0 left-0 h-screen w-64 bg-surface border-r border-border flex flex-col justify-between z-50 transition-transform duration-200 ease-in-out ${
+        className={`fixed md:sticky top-0 left-0 h-screen w-64 bg-[#101a30] border-r border-white/[0.07] flex flex-col justify-between z-50 transition-transform duration-200 ease-in-out ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
         {/* Brand header */}
-        <div className="p-5 border-b border-border">
+        <div className="p-5 border-b border-white/[0.08]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-primary text-white shadow-sm shadow-primary/30">
-                <ShieldAlert className="w-5 h-5" />
+              <div className="p-2 rounded-xl bg-gradient-to-br from-cyan-400 to-blue-500 text-[#101a30] shadow-lg shadow-cyan-500/20">
+                <Radar className="w-5 h-5" />
               </div>
               <div>
-                <span className="font-bold tracking-tight text-base block text-text">FraudGuard</span>
-                <span className="text-[11px] text-muted block -mt-0.5">Real-Time Risk Engine</span>
+                <span className="font-bold tracking-tight text-base block text-white">RiskRadar</span>
+                <span className="text-[11px] text-slate-400 block -mt-0.5">Transaction intelligence</span>
               </div>
             </div>
             {/* Desktop Theme Toggle */}
             <button
               onClick={toggleTheme}
-              className="hidden md:flex p-2 rounded-lg text-muted hover:text-text hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="hidden md:flex p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
               title={`Switch to ${theme === 'dark' ? 'Light' : 'Dark'} mode`}
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -102,8 +106,8 @@ export const Sidebar: React.FC = () => {
         </div>
 
         {/* Navigation links */}
-        <div className="p-3 space-y-1 flex-1 overflow-y-auto">
-          <div className="px-3 py-1.5 text-[11px] font-semibold text-muted uppercase tracking-wider">
+        <nav id="primary-navigation" aria-label="Primary navigation" className="p-3 space-y-1 flex-1 overflow-y-auto">
+          <div className="px-3 py-1.5 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.16em]">
             Analysis & Ops
           </div>
           <NavLink to="/dashboard" className={navLinkClass} onClick={closeMobile}>
@@ -121,8 +125,8 @@ export const Sidebar: React.FC = () => {
 
           {/* ADMIN ONLY SECTION - Never rendered for analysts */}
           {isAdmin && (
-            <div className="pt-4 mt-3 border-t border-border">
-              <div className="px-3 py-1.5 text-[11px] font-semibold text-muted uppercase tracking-wider">
+            <div className="pt-4 mt-3 border-t border-white/[0.08]">
+              <div className="px-3 py-1.5 text-[10px] font-semibold text-slate-500 uppercase tracking-[0.16em]">
                 Administration
               </div>
               <NavLink to="/admin" className={navLinkClass} onClick={closeMobile}>
@@ -131,24 +135,24 @@ export const Sidebar: React.FC = () => {
               </NavLink>
             </div>
           )}
-        </div>
+        </nav>
 
         {/* User profile & logout footer */}
-        <div className="p-3 border-t border-border bg-slate-50/50 dark:bg-slate-900/40">
-          <div className="flex items-center justify-between p-2 rounded-lg bg-surface border border-border">
+        <div className="p-3 border-t border-white/[0.08] bg-black/10">
+          <div className="flex items-center justify-between p-2 rounded-xl bg-white/[0.04] border border-white/[0.08]">
             <div className="flex items-center gap-2.5 overflow-hidden">
-              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+              <div className="w-8 h-8 rounded-full bg-cyan-300/15 text-cyan-200 flex items-center justify-center flex-shrink-0">
                 <UserCheck className="w-4 h-4" />
               </div>
               <div className="overflow-hidden">
-                <span className="font-mono text-xs font-semibold text-text truncate block">
+                <span className="font-mono text-xs font-semibold text-white truncate block">
                   {user?.username || 'User'}
                 </span>
                 <span
                   className={`text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded ${
                     isAdmin
-                      ? 'bg-purple-500/10 text-purple-600 dark:text-purple-400'
-                      : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                      ? 'bg-purple-500/15 text-purple-200'
+                      : 'bg-blue-500/15 text-blue-200'
                   }`}
                 >
                   {user?.role || 'ANALYST'}

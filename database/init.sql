@@ -59,15 +59,8 @@ CREATE TABLE IF NOT EXISTS drift_metrics (
 
 CREATE INDEX IF NOT EXISTS idx_drift_metrics_feature_window ON drift_metrics(feature_name, window_start);
 
--- Initial seed admin & analyst accounts (password: StrongPass123!)
--- BCrypt hash for 'StrongPass123!': $2a$10$wE0p56.ZlZ8FhZfR.u77b.aM3s3y/w6zV4dwh313q4xK9pD.n0H3y (will be re-seeded or initialized by AuthService)
-INSERT INTO users (username, password_hash, role)
-VALUES 
-    ('analyst1', '$2a$10$wE0p56.ZlZ8FhZfR.u77b.aM3s3y/w6zV4dwh313q4xK9pD.n0H3y', 'ANALYST'),
-    ('admin1', '$2a$10$wE0p56.ZlZ8FhZfR.u77b.aM3s3y/w6zV4dwh313q4xK9pD.n0H3y', 'ADMIN')
-ON CONFLICT (username) DO NOTHING;
-
--- Initial default model version record
+-- Initial model record only; accounts are provisioned through public Analyst registration or
+-- the required one-time BOOTSTRAP_ADMIN_USERNAME / BOOTSTRAP_ADMIN_PASSWORD settings.
 INSERT INTO model_versions (version, trained_at, pr_auc, precision_at_threshold, recall_at_threshold, artifact_path, is_active)
 VALUES 
     ('v1', CURRENT_TIMESTAMP, 0.91250, 0.88420, 0.79500, 'models/v1/model.joblib', TRUE)

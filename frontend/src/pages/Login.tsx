@@ -4,8 +4,8 @@ import { ShieldAlert, Eye, EyeOff, Lock, User as UserIcon, AlertCircle } from 'l
 import { useAuth } from '../context/AuthContext';
 
 export const Login: React.FC = () => {
-  const [username, setUsername] = useState('analyst1');
-  const [password, setPassword] = useState('StrongPass123!');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -38,16 +38,18 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center items-center p-4 bg-background selection:bg-primary/20">
-      {/* Centered card (max-width 400px) */}
-      <div className="w-full max-w-[400px] bg-surface border border-border rounded-xl p-8 shadow-sm">
+    <div className="relative min-h-screen flex flex-col justify-center items-center p-4 bg-[#f3f6fc] dark:bg-[#0d1423] selection:bg-primary/20 overflow-hidden">
+      <div className="absolute -top-40 -right-28 w-[32rem] h-[32rem] rounded-full bg-indigo-400/10 blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-48 -left-24 w-[30rem] h-[30rem] rounded-full bg-cyan-400/10 blur-3xl pointer-events-none" />
+      <div className="relative w-full max-w-[430px] bg-surface/95 backdrop-blur border border-border rounded-3xl p-8 sm:p-10 shadow-[0_24px_80px_rgba(27,45,78,0.12)]">
         {/* Logo and product name */}
         <div className="flex flex-col items-center text-center mb-8">
-          <div className="p-3 rounded-2xl bg-primary text-white shadow-md shadow-primary/25 mb-3">
+          <div className="p-3 rounded-2xl bg-gradient-to-br from-[#2949b8] to-[#6685ff] text-white shadow-lg shadow-primary/25 mb-4">
             <ShieldAlert className="w-7 h-7" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">Sign in to FraudGuard</h1>
-          <p className="text-xs text-muted mt-1">Real-Time Transaction Fraud Detection System</p>
+          <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-primary mb-2">Risk intelligence platform</span>
+          <h1 className="text-2xl font-bold tracking-tight text-text">Welcome to RiskRadar</h1>
+          <p className="text-sm text-muted mt-2">Transaction risk intelligence, at a glance.</p>
         </div>
 
         {/* Inline error banner on 401 */}
@@ -72,7 +74,7 @@ export const Login: React.FC = () => {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="analyst1 or admin1"
+                placeholder="Your username"
                 required
                 className="w-full pl-9 pr-3 py-2 text-sm bg-background border border-border rounded-lg text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-colors font-mono"
               />
@@ -127,11 +129,7 @@ export const Login: React.FC = () => {
           </button>
         </form>
 
-        {/* Demo credentials helper hint */}
         <div className="mt-6 pt-5 border-t border-border text-center">
-          <div className="text-[11px] text-muted mb-2">
-            Demo users: <span className="font-mono text-text">analyst1</span> or <span className="font-mono text-text">admin1</span> (pass: <span className="font-mono text-text">StrongPass123!</span>)
-          </div>
           <p className="text-xs text-muted">
             Don't have an account?{' '}
             <Link to="/register" className="text-primary font-medium hover:underline">

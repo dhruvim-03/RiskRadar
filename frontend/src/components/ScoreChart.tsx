@@ -10,15 +10,15 @@ export const ScoreChart: React.FC<ScoreChartProps> = ({ data }) => {
   const getBucketColor = (bucket: string) => {
     switch (bucket) {
       case '0.0-0.2':
-        return '#16A34A'; // Emerald (Low Risk)
+        return '#a5b4fc';
       case '0.2-0.4':
-        return '#10B981'; // Teal / Light Green
+        return '#818cf8';
       case '0.4-0.6':
-        return '#D97706'; // Amber (Medium Risk)
+        return '#6366f1';
       case '0.6-0.8':
-        return '#F97316'; // Orange
+        return '#4f46e5';
       case '0.8-1.0':
-        return '#DC2626'; // Red (High Risk)
+        return '#3730a3';
       default:
         return '#3B82F6';
     }
@@ -54,7 +54,7 @@ export const ScoreChart: React.FC<ScoreChartProps> = ({ data }) => {
             formatter={(value: any) => [`${value} transactions`, 'Volume']}
             labelFormatter={(label) => `Score range: ${label}`}
           />
-          <Bar dataKey="count" radius={[6, 6, 0, 0]}>
+          <Bar dataKey="count" radius={[7, 7, 0, 0]} maxBarSize={52}>
             {data.map((entry, index) => (
               <Cell key={`cell-${index}`} fill={getBucketColor(entry.bucket)} />
             ))}

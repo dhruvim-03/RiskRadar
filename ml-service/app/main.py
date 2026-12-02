@@ -3,11 +3,11 @@ import sys
 import uuid
 import logging
 import threading
+import hmac
 from datetime import datetime
 from typing import Dict, Any
 
-from fastapi import FastAPI, Header, HTTPException, BackgroundTasks, status
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from .schemas import ScoreRequest, ScoreResponse, TrainResponse, ModelInfoResponse, ShapFeatureContribution
 from .feature_engineering import build_feature_vector
@@ -19,27 +19,28 @@ logging.basicConfig(
 )
 logger = logging.getLogger("ml_service")
 
-INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "fraud-detection-internal-key-2026")
+INTERNAL_API_KEY = os.getenv("INTERNAL_API_KEY", "")
 training_jobs: Dict[str, Dict[str, Any]] = {}
 
 app = FastAPI(
     title="Fraud Detection ML Microservice",
     description="Inference, SHAP Explainability & Retraining Service",
-    version="1.0.0"
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    version="1.0.0",
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 
 def verify_internal_key(x_internal_api_key: str = Header(None)):
-    """Verifies that requests originate from Spring Boot backend."""
-    if INTERNAL_API_KEY and x_internal_api_key and x_internal_api_key != INTERNAL_API_KEY:
-        logger.warning(f"Unauthorized request with invalid API key: {x_internal_api_key}")
+    """Fail closed unless the caller presents the configured internal service key."""
+    if not INTERNAL_API_KEY:
+        logger.error("INTERNAL_API_KEY is not configured")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Internal authentication is not configured",
+        )
+    if not x_internal_api_key or not hmac.compare_digest(x_internal_api_key, INTERNAL_API_KEY):
+        logger.warning("Rejected ML service request with missing or invalid internal API key")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing X-Internal-Api-Key"
@@ -47,11 +48,12 @@ def verify_internal_key(x_internal_api_key: str = Header(None)):
 
 @app.get("/health")
 def health_check():
+    if model_manager.model is None or model_manager.explainer is None:
+        raise HTTPException(status_code=503, detail="Model artifacts are not loaded")
     return {"status": "UP", "active_model": model_manager.active_version}
 
 @app.post("/score", response_model=ScoreResponse)
-def score_transaction(request: ScoreRequest, x_internal_api_key: str = Header(None)):
-    verify_internal_key(x_internal_api_key)
+def score_transaction(request: ScoreRequest, _: None = Depends(verify_internal_key)):
     logger.info(f"Received scoring request for account: {request.account_id}, amount: {request.amount}")
 
     try:
@@ -92,7 +94,11 @@ def run_retrain_task(job_id: str):
     try:
         # Dynamically import and execute train script
         from ..training.train import train_pipeline
-        metrics = train_pipeline(output_version=f"v{len(os.listdir(model_manager.models_dir)) + 1}")
+        versions = [
+            name for name in os.listdir(model_manager.models_dir)
+            if os.path.isdir(os.path.join(model_manager.models_dir, name))
+        ]
+        metrics = train_pipeline(models_dir=model_manager.models_dir, output_version=f"v{len(versions) + 1}")
         
         training_jobs[job_id]["status"] = "COMPLETED"
         training_jobs[job_id]["metrics"] = metrics
@@ -107,8 +113,7 @@ def run_retrain_task(job_id: str):
         training_jobs[job_id]["error"] = str(e)
 
 @app.post("/train", response_model=TrainResponse, status_code=status.HTTP_202_ACCEPTED)
-def trigger_training(background_tasks: BackgroundTasks, x_internal_api_key: str = Header(None)):
-    verify_internal_key(x_internal_api_key)
+def trigger_training(_: None = Depends(verify_internal_key)):
     job_id = f"retrain-{datetime.utcnow().strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
     
     training_jobs[job_id] = {
@@ -125,12 +130,12 @@ def trigger_training(background_tasks: BackgroundTasks, x_internal_api_key: str 
     return TrainResponse(job_id=job_id, status="STARTED")
 
 @app.get("/train/status/{job_id}")
-def get_job_status(job_id: str):
+def get_job_status(job_id: str, _: None = Depends(verify_internal_key)):
     if job_id not in training_jobs:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
     return training_jobs[job_id]
 
 @app.get("/model/info", response_model=ModelInfoResponse)
-def get_model_info():
+def get_model_info(_: None = Depends(verify_internal_key)):
     info = model_manager.get_info()
     return ModelInfoResponse(**info)

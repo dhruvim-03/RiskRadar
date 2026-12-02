@@ -16,6 +16,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +28,15 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
 
+    @Value("${app.auth.seed-demo-users:false}")
+    private boolean seedDemoUsers;
+
+    @Value("${app.auth.bootstrap-admin-username:}")
+    private String bootstrapAdminUsername;
+
+    @Value("${app.auth.bootstrap-admin-password:}")
+    private String bootstrapAdminPassword;
+
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -36,7 +46,7 @@ public class AuthService {
         User user = User.builder()
                 .username(request.getUsername())
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .role(request.getRole().toUpperCase())
+                .role("ANALYST")
                 .build();
 
         User saved = userRepository.save(user);
@@ -70,7 +80,7 @@ public class AuthService {
     @PostConstruct
     @Transactional
     public void initDefaultUsers() {
-        if (!userRepository.existsByUsername("analyst1")) {
+        if (seedDemoUsers && !userRepository.existsByUsername("analyst1")) {
             userRepository.save(User.builder()
                     .username("analyst1")
                     .passwordHash(passwordEncoder.encode("StrongPass123!"))
@@ -79,13 +89,24 @@ public class AuthService {
             log.info("Initialized default user: analyst1 / StrongPass123!");
         }
 
-        if (!userRepository.existsByUsername("admin1")) {
+        if (seedDemoUsers && !userRepository.existsByUsername("admin1")) {
             userRepository.save(User.builder()
                     .username("admin1")
                     .passwordHash(passwordEncoder.encode("StrongPass123!"))
                     .role("ADMIN")
                     .build());
             log.info("Initialized default user: admin1 / StrongPass123!");
+        }
+
+        if (bootstrapAdminUsername != null && !bootstrapAdminUsername.isBlank()
+                && bootstrapAdminPassword != null && !bootstrapAdminPassword.isBlank()
+                && !userRepository.existsByUsername(bootstrapAdminUsername)) {
+            userRepository.save(User.builder()
+                    .username(bootstrapAdminUsername)
+                    .passwordHash(passwordEncoder.encode(bootstrapAdminPassword))
+                    .role("ADMIN")
+                    .build());
+            log.info("Initialized configured bootstrap administrator");
         }
     }
 }

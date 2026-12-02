@@ -4,10 +4,13 @@ import uuid
 import datetime
 import requests
 import argparse
+import os
 
-BACKEND_URL = "http://localhost:8080/api"
+BACKEND_URL = os.getenv("DEMO_API_BASE_URL", "http://localhost:8080/api").rstrip("/")
+DEMO_USERNAME = os.getenv("DEMO_USERNAME", "analyst1")
+DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "StrongPass123!")
 
-def login(username="analyst1", password="StrongPass123!"):
+def login(username=DEMO_USERNAME, password=DEMO_PASSWORD):
     url = f"{BACKEND_URL}/auth/login"
     payload = {"username": username, "password": password}
     try:
@@ -62,8 +65,8 @@ def generate_transaction(is_fraud=False):
         "rawFeatures": raw_features
     }
 
-def simulate(n_tx=20, delay_sec=1.0, fraud_ratio=0.15):
-    token = login()
+def simulate(n_tx=20, delay_sec=1.0, fraud_ratio=0.15, username=DEMO_USERNAME, password=DEMO_PASSWORD):
+    token = login(username, password)
     if not token:
         print("[ERROR] Cannot run simulation without valid auth token.")
         return
@@ -98,6 +101,11 @@ if __name__ == "__main__":
     parser.add_argument("--count", type=int, default=20, help="Number of transactions to generate")
     parser.add_argument("--delay", type=float, default=0.5, help="Delay between transactions in seconds")
     parser.add_argument("--fraud-ratio", type=float, default=0.15, help="Fraction of transactions that are fraudulent")
+    parser.add_argument("--base-url", default=BACKEND_URL, help="Backend API base URL (for Compose, use the frontend proxy URL)")
+    parser.add_argument("--username", default=DEMO_USERNAME, help="Analyst username")
+    parser.add_argument("--password", default=DEMO_PASSWORD, help="Analyst password")
     args = parser.parse_args()
 
-    simulate(n_tx=args.count, delay_sec=args.delay, fraud_ratio=args.fraud_ratio)
+    BACKEND_URL = args.base_url.rstrip("/")
+    simulate(n_tx=args.count, delay_sec=args.delay, fraud_ratio=args.fraud_ratio,
+             username=args.username, password=args.password)

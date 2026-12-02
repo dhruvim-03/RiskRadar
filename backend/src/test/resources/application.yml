@@ -11,6 +11,8 @@ spring:
     show-sql: false
 
 app:
+  auth:
+    seed-demo-users: true
   jwt:
     secret: dGhpcy1pcy1hLXNlY3VyZS0yNTYtYml0LXNlY3JldC1rZXktZm9yLWp3dC10b2tlbi1nZW5lcmF0aW9uLTEyMzQ1Njc4OTA=
     expiration-ms: 3600000

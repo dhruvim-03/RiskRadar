@@ -1,183 +1,124 @@
-# Real-Time Transaction Fraud Detection System
+# RiskRadar Documentation
 
-> A production-grade financial fraud detection platform with real-time scoring, SHAP-based feature explainability, and automated Population Stability Index (PSI) data-drift monitoring.
+RiskRadar is a portfolio-ready fraud scoring and analyst workflow platform. It combines Java 17 / Spring Boot 3, Python 3.11 / FastAPI, XGBoost with SHAP explanations, React 18 / TypeScript, and PostgreSQL 15.
 
-Built with a **Java 17 / Spring Boot 3** backend, an internal **Python 3.11+ / FastAPI** ML microservice (XGBoost + SHAP TreeExplainer), a **React 18 + TypeScript** fintech dashboard, and a **PostgreSQL 15** relational datastore.
+## Architecture
 
----
-
-## Architecture Overview
-
-The system follows a strict layered architecture where Spring Boot is the single source of truth for business logic, persistence, and authorization, while the Python ML service is an internal-only compute microservice:
-
-```
-┌────────────────────────────────┐
-│   React 18 + Vite Frontend     │  (Port 5173)
-│   (Analyst & Admin Surfaces)   │
-└───────────────┬────────────────┘
-                │  REST / JSON (JWT Bearer Auth)
-                ▼
-┌────────────────────────────────┐
-│   Spring Boot 3.3 Backend      │  (Port 8080)
-│  - Security & Stateless JWT    │
-│  - FeatureEngineeringService   │
-│  - DriftMonitoringService      │
-│  - Spring Data JPA + WebClient │
-└───────┬────────────────┬───────┘
-        │                │
-        │ Internal REST  │ SQL
-        ▼                ▼
-┌──────────────────┐  ┌──────────────────┐
-│ Python ML Svc    │  │ PostgreSQL 15    │
-│ (FastAPI :8000)  │  │ (fraud_db :5432) │
-│ - XGBoost        │  │ - transactions   │
-│ - SHAP Explainer │  │ - fraud_scores   │
-│ - Retrain Engine │  │ - drift_metrics  │
-└──────────────────┘  │ - model_versions │
-                      │ - users          │
-                      └──────────────────┘
+```text
+Browser ──> React/Nginx ── /api ──> Spring Boot ──> PostgreSQL
+                                         │
+                                         └── private Docker network + API key ──> FastAPI/XGBoost
 ```
 
----
+The browser reaches the backend through the Nginx `/api` proxy. Compose does not publish the backend, ML service, or database ports to the host. The ML service requires its shared internal API key on scoring, training, status, and model-info routes. Health is the only public ML route; its OpenAPI docs are disabled.
 
-## Key Design & Engineering Decisions
+## Features
 
-### 1. Leakage-Free Temporal Velocity Features
-A major point of failure in production fraud systems is **target/data leakage** during feature calculation.
-- In `FeatureEngineeringService.java`, rolling aggregation queries strictly enforce `transaction_time < :currentTransactionTime`.
-- When calculating 1-hour transaction velocity, 24-hour velocity, 24-hour rolling average amount, and time since last transaction, **the current transaction and any subsequent transactions are strictly excluded**.
-- This is verified by `FeatureEngineeringServiceTest.java` and `test_feature_engineering.py` in CI.
+- Leakage-conscious account velocity features use only transactions strictly before the transaction being scored.
+- Each score includes the probability, risk tier, model version, and top signed SHAP contributions.
+- Analysts can investigate transactions, filter history, and record confirmed-fraud feedback.
+- PSI monitoring reports feature drift against configured thresholds.
+- Administrators can trigger retraining, poll job status, and activate new models. Completed retrains update the backend model registry; model artifacts persist in a named Docker volume.
+- Public registration always creates an Analyst. An Administrator is provisioned at startup from private deployment configuration.
 
-### 2. Explainability via SHAP TreeExplainer
-Black-box fraud flags are unusable for analysts.
-- Every scored transaction is processed through a fitted `shap.TreeExplainer` on the production XGBoost tree structure.
-- The top 5 signed feature contributions are returned:
-  - **Positive contribution (red)**: Pushes probability towards fraud.
-  - **Negative contribution (green)**: Pushes probability towards legitimate.
-- Displayed in the UI using an accessible directional split bar chart.
+## Docker Compose demo
 
-### 3. Population Stability Index (PSI) Drift Monitoring
-Data distributions naturally drift over time as consumer behaviors and fraud attack patterns evolve.
-- Baseline decile distributions are computed and serialized at model training time (`reference_distribution.json`).
-- A periodic scheduled job (`DriftMonitoringService.java`, running via `@Scheduled`) compares recent live feature windows against the baseline:
-  $$\text{PSI} = \sum_{i=1}^{10} (A_i - E_i) \times \ln\left(\frac{A_i}{E_i}\right)$$
-- If $\text{PSI} > 0.20$, the feature is flagged as `threshold_breached = true`, triggering visual alerts on the Drift Monitoring dashboard.
+Requirements: Docker Desktop / Docker Engine with Compose v2, and PowerShell or a compatible shell.
 
-### 4. Handling Severe Class Imbalance
-- Credit card fraud datasets typically have $<0.5\%$ positive class instances.
-- The training pipeline (`train.py`) utilizes `scale_pos_weight = count(negative) / count(positive)` in XGBoost.
-- Optimization and evaluation are judged strictly on **PR-AUC (Precision-Recall Area Under Curve)** rather than misleading raw Accuracy.
+1. Copy the environment template and generate three distinct random values (database password, JWT secret, ML service key) plus a unique Administrator password. For example, run `python -c "import secrets; print(secrets.token_urlsafe(48))"` four times and paste the generated strings into `.env`.
 
-### 5. Role-Based Access Control (RBAC)
-Two roles are enforced via stateless JWT and Spring Security `@PreAuthorize`:
-- **`ANALYST`**: Reviews real-time transactions, inspects SHAP explanations, monitors drift trends, and records feedback (`is_confirmed_fraud`).
-- **`ADMIN`**: Inherits all Analyst capabilities, plus access to the Model Management control room to inspect historical version metrics and trigger background retraining runs.
-
----
-
-## API Specification
-
-| Method | Endpoint | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | Public | Create an analyst or admin account |
-| `POST` | `/api/auth/login` | Public | Authenticate and obtain JWT bearer token |
-| `POST` | `/api/transactions` | Bearer JWT | Ingest transaction, compute features, score in real-time, return SHAP |
-| `GET` | `/api/transactions` | Bearer JWT | Filterable, paginated transaction history (`riskTier`, `startDate`, `endDate`, `search`) |
-| `GET` | `/api/transactions/{id}` | Bearer JWT | Full transaction detail with score and metadata |
-| `GET` | `/api/transactions/{id}/explanation` | Bearer JWT | Top contributing SHAP features |
-| `PATCH` | `/api/transactions/{id}/feedback` | Bearer JWT | Record analyst feedback (`isConfirmedFraud`) |
-| `GET` | `/api/dashboard/summary` | Bearer JWT | Total counts, flagged rate, score distribution buckets, active model |
-| `GET` | `/api/drift/metrics` | Bearer JWT | Historical PSI drift records per feature |
-| `POST` | `/api/drift/compute` | Bearer JWT | On-demand trigger to compute latest PSI drift |
-| `POST` | `/api/model/retrain` | ADMIN only | Trigger asynchronous model retraining |
-| `GET` | `/api/model/versions` | Bearer JWT | List all trained model versions with PR-AUC and thresholds |
-
----
-
-## Quickstart & Local Deployment
-
-### Option A: Docker Compose (Recommended)
-
-1. Copy environment template:
-   ```bash
-   cp .env.example .env
+   ```powershell
+   Copy-Item .env.example .env
    ```
 
-2. Build and launch all containers:
-   ```bash
+   Set `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` in `.env`. Set `CORS_ALLOWED_ORIGINS` to the site's origin if it differs from `http://localhost:5173`. Keep `.env` private; it is ignored by Git.
+
+2. Build and start the stack:
+
+   ```powershell
    docker compose up --build
    ```
 
-3. Access services:
-   - **Frontend UI**: [http://localhost:5173](http://localhost:5173)
-   - **Backend API**: [http://localhost:8080](http://localhost:8080)
-   - **ML Service (internal)**: [http://localhost:8000](http://localhost:8000)
+3. Open [http://localhost:5173](http://localhost:5173). Register a least-privilege Analyst or sign in using the bootstrap Administrator account. Only the frontend is published to the host.
 
-4. Default credentials:
-   - **Analyst**: `username: analyst1` / `password: StrongPass123!`
-   - **Admin**: `username: admin1` / `password: StrongPass123!`
+To shut down while preserving database and model artifacts, run `docker compose down`. To deliberately reset demo state, run `docker compose down -v` (this deletes the named database and model volumes).
 
----
+For a public portfolio URL, use the [deployment guide](DEPLOYMENT.md). The Vercel frontend needs a public Spring API URL at build time, and the backend must allow the exact frontend origin.
 
-### Option B: Running Locally without Docker
+### Public hosting boundary
 
-#### 1. Start Python ML Microservice
-```bash
-cd ml-service
-python -m pip install -r requirements.txt
-python training/train.py   # Produces initial model v1 & SHAP explainer
-uvicorn app.main:app --port 8000 --reload
+Compose binds the frontend to `127.0.0.1` by default. For a public resume demo, put a TLS reverse proxy in front of this port, use HTTPS, set `CORS_ALLOWED_ORIGINS` to the public site origin, configure host-level firewall rules, and store secrets in the host's secret manager. Do not expose ports 5432, 8000, or 8080 publicly. The included Compose setup is a secure local/demo baseline; it does not itself provide TLS termination, backups, centralized logging, or an external secret manager.
+
+## Local development without Docker
+
+The `local` Spring profile uses an in-memory H2 database and seeds disposable demo accounts (`analyst1` and `admin1`, password `StrongPass123!`). This profile is for local development only.
+
+1. Start the ML service in one terminal:
+
+   ```powershell
+   cd ml-service
+   $env:INTERNAL_API_KEY = "local-only-ml-key-change-this-before-deploying-123456789"
+   python -m pip install -r requirements.txt
+   uvicorn app.main:app --port 8000 --reload
+   ```
+
+2. Start the backend in a second terminal:
+
+   ```powershell
+   cd backend
+   mvn -Dspring-boot.run.profiles=local spring-boot:run
+   ```
+
+3. Start the UI in a third terminal:
+
+   ```powershell
+   cd frontend
+   npm ci
+   npm run dev
+   ```
+
+4. (Optional) Stream sample transactions from another terminal:
+
+   ```powershell
+   cd ml-service
+   python training/simulate_transactions.py --count 25 --delay 0.5 --fraud-ratio 0.20
+   ```
+
+   For a Compose run, point the simulator through the published frontend proxy and use an account you created in the UI:
+
+   ```powershell
+   $env:DEMO_API_BASE_URL = "http://localhost:5173/api"
+   $env:DEMO_USERNAME = "your-analyst-username"
+   $env:DEMO_PASSWORD = "your-analyst-password"
+   python training/simulate_transactions.py --count 25 --delay 0.5 --fraud-ratio 0.20
+   ```
+
+The simulator authenticates using the local demo Analyst account. Keep the ML service key in the ML service environment; Spring's local profile is already configured with the matching local-only value.
+
+## API outline
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| POST | `/api/auth/register` | Public | Create an Analyst account |
+| POST | `/api/auth/login` | Public | Get a JWT |
+| POST | `/api/transactions` | Analyst | Score and store a transaction |
+| GET | `/api/transactions` | Analyst | Search and paginate transaction history |
+| GET | `/api/transactions/{id}` | Analyst | Retrieve transaction and score details |
+| PATCH | `/api/transactions/{id}/feedback` | Analyst | Record fraud feedback |
+| GET | `/api/dashboard/summary` | Analyst | Dashboard totals and risk distribution |
+| GET / POST | `/api/drift/metrics`, `/api/drift/compute` | Analyst | Read or compute drift metrics |
+| GET | `/api/model/versions` | Analyst | Inspect registered versions |
+| POST | `/api/model/retrain` | Admin | Start a retraining job |
+| GET | `/api/model/jobs/{jobId}` | Admin | Poll status and sync a completed version |
+
+## Verification
+
+Run the verification suites before publishing changes:
+
+```powershell
+cd frontend; npm ci; npm run build
+cd ../backend; mvn test
+cd ../ml-service; python -m pip install -r requirements.txt; python -m pytest tests/ -v
 ```
 
-#### 2. Start Spring Boot Backend
-```bash
-cd backend
-# Runs with embedded H2 (in Postgres compatibility mode) or external Postgres
-mvn spring-boot:run
-```
-
-#### 3. Start Frontend Dashboard
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-#### 4. Stream Sample Transactions (Demo Simulator)
-To generate a stream of realistic legitimate and fraudulent transactions:
-```bash
-cd ml-service
-python training/simulate_transactions.py --count 25 --delay 0.5 --fraud-ratio 0.20
-```
-
----
-
-## Automated Verification & Test Suites
-
-### Backend Tests (JUnit 5 + Mockito + Testcontainers / H2)
-Runs unit tests for token validation, leakage-free queries, and full end-to-end integration tests:
-```bash
-cd backend
-mvn test
-```
-All 9 unit tests and 5 controller integration tests pass with 0 failures:
-- `JwtUtilTest`: Token generation, validation, expiry rejection.
-- `FeatureEngineeringServiceTest`: Proves $T_{\text{prior}} < T_{\text{current}}$ strict temporal ordering.
-- `TransactionServiceTest`: Verifies business logic, risk tier mapping, and persistence.
-- `TransactionControllerIT`: Complete contract and security tests (400, 401, 403, 409, 201).
-
-### ML Service Tests (pytest)
-```bash
-cd ml-service
-python -m pytest tests/ -v
-```
-- `test_feature_engineering.py`: Verifies temporal ordering and structure.
-- `test_score_endpoint.py`: Tests valid and malformed requests (422 validation).
-- `test_model_quality.py`: Asserts PR-AUC $\ge 0.80$ floor on held-out test sets.
-
-### Frontend Build
-```bash
-cd frontend
-npm run build
-```
-- Verifies full TypeScript type safety, React 18 component rendering, and Vite asset packaging.
+The frontend build checks TypeScript and Vite packaging. Backend and ML tests cover transaction validation/workflows, role boundaries, score request validation, internal-key enforcement, and model behavior.

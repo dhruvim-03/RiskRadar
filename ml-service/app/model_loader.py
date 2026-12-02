@@ -169,4 +169,4 @@ class ModelManager:
         }
 
 # Global singleton
-model_manager = ModelManager()
+model_manager = ModelManager(os.getenv("MODEL_DIR", "./models"))

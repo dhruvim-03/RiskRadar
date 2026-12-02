@@ -3,7 +3,6 @@ package com.frauddetect;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.frauddetect.dto.request.LoginRequest;
-import com.frauddetect.dto.request.RegisterRequest;
 import com.frauddetect.dto.request.TransactionRequest;
 import com.frauddetect.dto.response.MlScoreResponse;
 import com.frauddetect.dto.response.RetrainJobResponse;
@@ -139,6 +138,39 @@ class TransactionControllerIT {
                         .header("Authorization", "Bearer " + analystToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    @DisplayName("Public registration always creates an analyst, even if ADMIN is requested")
+    void registrationCannotAssignAdminRole() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"role-escalation-attempt\",\"password\":\"LongPassword123!\",\"role\":\"ADMIN\"}"))
+                .andExpect(status().isCreated());
+
+        LoginRequest login = new LoginRequest("role-escalation-attempt", "LongPassword123!");
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(login)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ANALYST"));
+    }
+
+    @Test
+    @DisplayName("Model registry writes require an authenticated administrator")
+    void modelRegistryWriteRequiresAdmin() throws Exception {
+        String body = "{\"version\":\"v999\",\"prAuc\":0.9,\"precision\":0.9,\"recall\":0.9,\"artifactPath\":\"models/v999/model.joblib\",\"activate\":true}";
+
+        mockMvc.perform(post("/api/model/versions/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/model/versions/register")
+                        .header("Authorization", "Bearer " + analystToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
     }
 
     @Test

@@ -7,7 +7,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/fraud_db}
     username: ${DB_USERNAME:postgres}
-    password: ${DB_PASSWORD:postgres}
+    password: ${DB_PASSWORD:}
     driver-class-name: ${DB_DRIVER:org.postgresql.Driver}
   jpa:
     hibernate:
@@ -24,11 +24,11 @@ spring:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:dGhpcy1pcy1hLXNlY3VyZS0yNTYtYml0LXNlY3JldC1rZXktZm9yLWp3dC10b2tlbi1nZW5lcmF0aW9uLTEyMzQ1Njc4OTA=}
+    secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:3600000}
   ml-service:
     base-url: ${ML_SERVICE_BASE_URL:http://localhost:8000}
-    internal-key: ${ML_SERVICE_INTERNAL_KEY:fraud-detection-internal-key-2026}
+    internal-key: ${ML_SERVICE_INTERNAL_KEY}
     timeout-seconds: ${ML_SERVICE_TIMEOUT:5}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173}

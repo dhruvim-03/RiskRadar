@@ -28,3 +28,12 @@ frontend/dist/
 *.swp
 *.DS_Store
 Thumbs.db
+
+# Local 
+leftovers
+.venv/
+.github/modernize/
+metrics_check/
+/package-
+lock.json
+backend/src/main/resources/application-local.yml

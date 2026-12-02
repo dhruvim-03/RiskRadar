@@ -8,7 +8,7 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   login: (username: string, password: string) => Promise<void>;
-  register: (username: string, password: string, role: UserRole) => Promise<void>;
+  register: (username: string, password: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -44,8 +44,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(loggedUser);
   };
 
-  const register = async (username: string, password: string, role: UserRole) => {
-    await authApi.register(username, password, role);
+  const register = async (username: string, password: string) => {
+    await authApi.register(username, password);
     // Auto-login after registration
     await login(username, password);
   };

@@ -14,15 +14,15 @@ interface StatCardProps {
 
 export const StatCard: React.FC<StatCardProps> = ({ title, value, subtitle, icon, trend }) => {
   return (
-    <div className="bg-surface rounded-xl p-6 border border-border shadow-sm transition-all duration-200 hover:shadow-md">
+    <div className="metric-card bg-surface rounded-2xl p-5 lg:p-6 border border-border transition-all duration-200">
       <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-muted">{title}</span>
-        <div className="p-2.5 rounded-lg bg-primary/10 text-primary">
+        <span className="text-[11px] font-semibold text-muted uppercase tracking-[0.11em]">{title}</span>
+        <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-400/10 text-primary ring-1 ring-primary/10">
           {icon}
         </div>
       </div>
-      <div className="mt-4 flex items-baseline gap-2">
-        <span className="text-3xl font-semibold tracking-tight font-mono">{value}</span>
+      <div className="mt-5 flex items-baseline gap-2">
+        <span className="text-[2rem] leading-none font-semibold tracking-tight font-mono">{value}</span>
         {trend && (
           <span
             className={`text-xs font-medium px-2 py-0.5 rounded-full ${
@@ -38,7 +38,7 @@ export const StatCard: React.FC<StatCardProps> = ({ title, value, subtitle, icon
         )}
       </div>
       {subtitle && (
-        <p className="mt-1 text-xs text-muted">{subtitle}</p>
+        <p className="mt-2 text-xs text-muted">{subtitle}</p>
       )}
     </div>
   );

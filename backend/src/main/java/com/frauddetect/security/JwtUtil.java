@@ -25,11 +25,9 @@ public class JwtUtil {
     public JwtUtil(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.expiration-ms:3600000}") long expirationMs) {
-        // Ensure secret has sufficient length for HS256 (at least 32 bytes / 256 bits)
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < 32) {
-            String padded = String.format("%-32s", secret).replace(' ', '0');
-            keyBytes = padded.getBytes(StandardCharsets.UTF_8);
+            throw new IllegalArgumentException("JWT secret must contain at least 32 UTF-8 bytes");
         }
         this.key = Keys.hmacShaKeyFor(keyBytes);
         this.expirationMs = expirationMs;

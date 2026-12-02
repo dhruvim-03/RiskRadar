@@ -1,7 +1,6 @@
 package com.frauddetect.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -17,10 +16,7 @@ public class RegisterRequest {
     private String username;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 8, message = "Password must be at least 8 characters")
+    @Size(min = 12, max = 72, message = "Password must be between 12 and 72 characters")
     private String password;
 
-    @NotBlank(message = "Role is required")
-    @Pattern(regexp = "ANALYST|ADMIN", message = "Role must be either ANALYST or ADMIN")
-    private String role;
 }

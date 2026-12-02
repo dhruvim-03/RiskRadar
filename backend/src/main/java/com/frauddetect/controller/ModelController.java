@@ -47,10 +47,23 @@ public class ModelController {
     public ResponseEntity<Map<String, Object>> getJobStatus(@PathVariable String jobId) {
         log.info("REST request by ADMIN to check retrain job status: {}", jobId);
         Map<String, Object> status = mlClient.getJobStatus(jobId);
+        if ("COMPLETED".equals(status.get("status")) && status.get("metrics") instanceof Map<?, ?> metrics) {
+            String version = String.valueOf(metrics.get("version"));
+            modelService.registerModelVersion(
+                    version,
+                    metric(metrics.get("pr_auc")),
+                    metric(metrics.get("precision")),
+                    metric(metrics.get("recall")),
+                    "models/" + version + "/model.joblib",
+                    true);
+        } else if ("FAILED".equals(status.get("status"))) {
+            modelService.resetRetrainingStatus();
+        }
         return ResponseEntity.ok(status);
     }
 
     @PostMapping("/versions/register")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ModelVersionResponse> registerVersion(@RequestBody RegisterVersionDto dto) {
         log.info("REST request to register new model version: {}", dto.getVersion());
         ModelVersionResponse response = modelService.registerModelVersion(
@@ -62,6 +75,13 @@ public class ModelController {
                 dto.isActivate()
         );
         return ResponseEntity.ok(response);
+    }
+
+    private BigDecimal metric(Object value) {
+        if (value instanceof Number number) {
+            return BigDecimal.valueOf(number.doubleValue());
+        }
+        throw new IllegalArgumentException("Completed training job returned an invalid model metric");
     }
 
     @Data

@@ -29,11 +29,10 @@ public class ModelService {
 
     @Transactional
     public RetrainJobResponse triggerRetrain() {
-        if (isRetraining.get()) {
+        if (!isRetraining.compareAndSet(false, true)) {
             throw new IllegalStateException("A model retraining job is already in progress");
         }
 
-        isRetraining.set(true);
         try {
             RetrainJobResponse response = mlClient.triggerRetrain();
             log.info("Retrain job triggered with ID: {}", response.getJobId());
@@ -72,12 +71,26 @@ public class ModelService {
 
         log.info("Registering model version {}: prAuc={}, activate={}", version, prAuc, activate);
 
+        ModelVersion existingVersion = modelVersionRepository.findByVersion(version).orElse(null);
+        if (existingVersion != null && activate && Boolean.TRUE.equals(existingVersion.getIsActive())) {
+            isRetraining.set(false);
+            return ModelVersionResponse.builder()
+                    .version(existingVersion.getVersion())
+                    .trainedAt(existingVersion.getTrainedAt())
+                    .prAuc(existingVersion.getPrAuc())
+                    .precision(existingVersion.getPrecisionAtThreshold())
+                    .recall(existingVersion.getRecallAtThreshold())
+                    .isActive(true)
+                    .build();
+        }
+
         if (activate) {
             modelVersionRepository.deactivateAll();
         }
 
-        ModelVersion modelVersion = modelVersionRepository.findByVersion(version)
-                .orElse(ModelVersion.builder().version(version).build());
+        ModelVersion modelVersion = existingVersion != null
+                ? existingVersion
+                : ModelVersion.builder().version(version).build();
 
         modelVersion.setTrainedAt(Instant.now());
         modelVersion.setPrAuc(prAuc);
@@ -106,35 +119,14 @@ public class ModelService {
             Instant now = Instant.now();
             modelVersionRepository.save(ModelVersion.builder()
                     .version("v1")
-                    .trainedAt(now.minusSeconds(86400 * 14))
-                    .prAuc(new BigDecimal("0.88500"))
-                    .precisionAtThreshold(new BigDecimal("0.85000"))
-                    .recallAtThreshold(new BigDecimal("0.75000"))
-                    .artifactPath("models/v1/model.joblib")
-                    .isActive(false)
-                    .build());
-
-            modelVersionRepository.save(ModelVersion.builder()
-                    .version("v2")
-                    .trainedAt(now.minusSeconds(86400 * 7))
-                    .prAuc(new BigDecimal("0.90100"))
-                    .precisionAtThreshold(new BigDecimal("0.87200"))
-                    .recallAtThreshold(new BigDecimal("0.78000"))
-                    .artifactPath("models/v2/model.joblib")
-                    .isActive(false)
-                    .build());
-
-            modelVersionRepository.save(ModelVersion.builder()
-                    .version("v3")
-                    .trainedAt(now.minusSeconds(86400 * 2))
+                    .trainedAt(now)
                     .prAuc(new BigDecimal("0.91250"))
                     .precisionAtThreshold(new BigDecimal("0.88420"))
                     .recallAtThreshold(new BigDecimal("0.79500"))
-                    .artifactPath("models/v3/model.joblib")
+                    .artifactPath("models/v1/model.joblib")
                     .isActive(true)
                     .build());
-
-            log.info("Initialized default model versions (v1, v2, active: v3)");
+            log.info("Initialized active model version v1");
         }
     }
 }

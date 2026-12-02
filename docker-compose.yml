@@ -1,24 +1,19 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:15-alpine
-    container_name: fraud-postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-fraud_db}
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-fraud_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-fraud_db}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
     networks:
       - fraud-network
 
@@ -26,20 +21,19 @@ services:
     build:
       context: ./ml-service
       dockerfile: Dockerfile
-    container_name: fraud-ml-service
     restart: unless-stopped
     environment:
       PORT: 8000
-      INTERNAL_API_KEY: ${ML_SERVICE_INTERNAL_KEY:-fraud-detection-internal-key-2026}
-      MODEL_DIR: ./models
+      INTERNAL_API_KEY: ${ML_SERVICE_INTERNAL_KEY:?Set ML_SERVICE_INTERNAL_KEY in .env}
+      MODEL_DIR: /app/models
       ACTIVE_MODEL_VERSION: v1
-    ports:
-      - "8000:8000"
+    volumes:
+      - model-data:/app/models
     healthcheck:
-      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
     networks:
       - fraud-network
 
@@ -47,7 +41,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: fraud-backend
     restart: unless-stopped
     depends_on:
       postgres:
@@ -57,17 +50,23 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-fraud_db}
-      DB_USERNAME: ${POSTGRES_USER:-postgres}
-      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      DB_USERNAME: ${POSTGRES_USER:-fraud_app}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       DB_DRIVER: org.postgresql.Driver
-      JWT_SECRET: ${JWT_SECRET:-dGhpcy1pcy1hLXNlY3VyZS0yNTYtYml0LXNlY3JldC1rZXktZm9yLWp3dC10b2tlbi1nZW5lcmF0aW9uLTEyMzQ1Njc4OTA=}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-3600000}
       ML_SERVICE_BASE_URL: http://ml-service:8000
-      ML_SERVICE_INTERNAL_KEY: ${ML_SERVICE_INTERNAL_KEY:-fraud-detection-internal-key-2026}
+      ML_SERVICE_INTERNAL_KEY: ${ML_SERVICE_INTERNAL_KEY:?Set ML_SERVICE_INTERNAL_KEY in .env}
+      BOOTSTRAP_ADMIN_USERNAME: ${BOOTSTRAP_ADMIN_USERNAME:?Set BOOTSTRAP_ADMIN_USERNAME in .env}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?Set BOOTSTRAP_ADMIN_PASSWORD in .env}
       SERVER_PORT: 8080
-      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://localhost
-    ports:
-      - "8080:8080"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8080/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
     networks:
       - fraud-network
 
@@ -75,12 +74,17 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
-    container_name: fraud-frontend
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
-      - "5173:80"
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     networks:
       - fraud-network
 
@@ -90,3 +94,4 @@ networks:
 
 volumes:
   postgres-data:
+  model-data:

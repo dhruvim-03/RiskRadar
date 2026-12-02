@@ -1,5 +1,5 @@
 import axiosClient from './axiosClient';
-import { AuthResponse, User, UserRole } from '../types';
+import { AuthResponse, User } from '../types';
 
 export const authApi = {
   login: async (username: string, password: string):Promise<AuthResponse> => {
@@ -7,8 +7,8 @@ export const authApi = {
     return res.data;
   },
 
-  register: async (username: string, password: string, role: UserRole): Promise<User> => {
-    const res = await axiosClient.post<User>('/auth/register', { username, password, role });
+  register: async (username: string, password: string): Promise<User> => {
+    const res = await axiosClient.post<User>('/auth/register', { username, password });
     return res.data;
   },
 };

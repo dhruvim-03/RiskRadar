@@ -35,6 +35,8 @@ export const Transactions: React.FC = () => {
   const [search, setSearch] = useState<string>('');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
+  const [appliedFilters, setAppliedFilters] = useState({ search: '', startDate: '', endDate: '' });
+  const [filterError, setFilterError] = useState<string | null>(null);
 
   // New transaction modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -51,9 +53,13 @@ export const Transactions: React.FC = () => {
     try {
       const data = await transactionApi.getTransactions({
         riskTier: riskTier !== 'ALL' ? riskTier : undefined,
-        search: search.trim() || undefined,
-        startDate: startDate ? new Date(startDate).toISOString() : undefined,
-        endDate: endDate ? new Date(endDate).toISOString() : undefined,
+        search: appliedFilters.search || undefined,
+        startDate: appliedFilters.startDate
+          ? new Date(`${appliedFilters.startDate}T00:00:00.000Z`).toISOString()
+          : undefined,
+        endDate: appliedFilters.endDate
+          ? new Date(`${appliedFilters.endDate}T23:59:59.999Z`).toISOString()
+          : undefined,
         page,
         size: pageSize,
       });
@@ -74,23 +80,33 @@ export const Transactions: React.FC = () => {
 
   useEffect(() => {
     fetchTransactions();
-  }, [page, pageSize, riskTier]);
+  }, [page, pageSize, riskTier, appliedFilters]);
+
+  const applyFilters = () => {
+    if (startDate && endDate && startDate > endDate) {
+      setFilterError('The end date must be on or after the start date.');
+      return;
+    }
+    setFilterError(null);
+    setPage(0);
+    setAppliedFilters({ search: search.trim(), startDate, endDate });
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setPage(0);
-    fetchTransactions();
+    applyFilters();
   };
 
   const handleTierFilter = (tier: string) => {
     setRiskTier(tier);
     setPage(0);
+    const nextSearchParams = new URLSearchParams(searchParams);
     if (tier === 'ALL') {
-      searchParams.delete('riskTier');
+      nextSearchParams.delete('riskTier');
     } else {
-      searchParams.set('riskTier', tier);
+      nextSearchParams.set('riskTier', tier);
     }
-    setSearchParams(searchParams);
+    setSearchParams(nextSearchParams);
   };
 
   const clearFilters = () => {
@@ -98,7 +114,9 @@ export const Transactions: React.FC = () => {
     setSearch('');
     setStartDate('');
     setEndDate('');
+    setFilterError(null);
     setPage(0);
+    setAppliedFilters({ search: '', startDate: '', endDate: '' });
     setSearchParams({});
   };
 
@@ -193,7 +211,7 @@ export const Transactions: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setSearch('');
-                  fetchTransactions();
+                  setAppliedFilters((current) => ({ ...current, search: '' }));
                 }}
                 className="absolute right-2.5 top-2 text-muted hover:text-text"
               >
@@ -206,8 +224,9 @@ export const Transactions: React.FC = () => {
         {/* Optional Date Range Row */}
         <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border text-xs text-muted">
           <div className="flex items-center gap-2">
-            <span>From:</span>
+            <label htmlFor="transaction-start-date">From:</label>
             <input
+              id="transaction-start-date"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
@@ -215,14 +234,22 @@ export const Transactions: React.FC = () => {
             />
           </div>
           <div className="flex items-center gap-2">
-            <span>To:</span>
+            <label htmlFor="transaction-end-date">To:</label>
             <input
+              id="transaction-end-date"
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
               className="px-2 py-1 bg-background border border-border rounded text-text text-xs focus:outline-none"
             />
           </div>
+          <button
+            type="button"
+            onClick={applyFilters}
+            className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/15 font-semibold transition-colors"
+          >
+            Apply filters
+          </button>
           {(startDate || endDate || search || riskTier !== 'ALL') && (
             <button
               onClick={clearFilters}
@@ -232,6 +259,7 @@ export const Transactions: React.FC = () => {
             </button>
           )}
         </div>
+        {filterError && <p className="text-xs text-red-600 dark:text-red-400" role="alert">{filterError}</p>}
       </div>
 
       {/* Main Table Card */}

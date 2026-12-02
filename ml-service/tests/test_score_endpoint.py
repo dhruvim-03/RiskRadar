@@ -3,10 +3,12 @@ import sys
 import pytest
 from fastapi.testclient import TestClient
 
+os.environ["INTERNAL_API_KEY"] = "test-internal-key"
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 from app.main import app
 
 client = TestClient(app)
+INTERNAL_HEADERS = {"X-Internal-Api-Key": "test-internal-key"}
 
 def test_score_endpoint_valid_input():
     """Valid input returns a probability in [0,1] and a non-empty SHAP list."""
@@ -25,7 +27,7 @@ def test_score_endpoint_valid_input():
             "v3": -0.8
         }
     }
-    response = client.post("/score", json=payload)
+    response = client.post("/score", json=payload, headers=INTERNAL_HEADERS)
     assert response.status_code == 200, f"Expected 200, got {response.status_code}: {response.text}"
 
     data = response.json()
@@ -51,14 +53,22 @@ def test_score_endpoint_malformed_input():
         "avg_amount_last_24h_per_account": 0.0,
         "time_since_last_tx_per_account": 0.0
     }
-    response = client.post("/score", json=bad_payload)
+    response = client.post("/score", json=bad_payload, headers=INTERNAL_HEADERS)
     assert response.status_code == 422
 
 def test_model_info_endpoint():
     """Model info endpoint returns active version and metrics."""
-    response = client.get("/model/info")
+    response = client.get("/model/info", headers=INTERNAL_HEADERS)
     assert response.status_code == 200
     data = response.json()
     assert "version" in data
     assert "pr_auc" in data
     assert "features" in data
+
+def test_protected_routes_reject_missing_or_invalid_internal_key():
+    assert client.get("/model/info").status_code == 401
+    assert client.get("/model/info", headers={"X-Internal-Api-Key": "wrong-key"}).status_code == 401
+
+def test_health_is_public_and_openapi_is_disabled():
+    assert client.get("/health").status_code == 200
+    assert client.get("/openapi.json").status_code == 404

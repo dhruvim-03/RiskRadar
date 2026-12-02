@@ -13,7 +13,7 @@ public class WebClientConfig {
     @Value("${app.ml-service.base-url:http://localhost:8000}")
     private String mlServiceBaseUrl;
 
-    @Value("${app.ml-service.internal-key:fraud-detection-internal-key-2026}")
+    @Value("${app.ml-service.internal-key}")
     private String internalApiKey;
 
     @Bean
