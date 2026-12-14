@@ -15,6 +15,8 @@ ml-service/__pycache__/
 *.pyo
 ml-service/models/*/model.joblib
 ml-service/models/*/shap_explainer.pkl
+!ml-service/models/v2/model.joblib
+!ml-service/models/v2/shap_explainer.pkl
 !ml-service/models/.gitkeep
 
 # Node / Frontend
@@ -33,7 +35,16 @@ Thumbs.db
 leftovers
 .venv/
 .github/modernize/
-metrics_check/
+metrics_check/*
+!metrics_check/measure_model_metrics.py
+!metrics_check/load_test.py
+!metrics_check/docker-compose.metrics.yml
 /package-
 lock.json
 backend/src/main/resources/application-local.yml
+
+creditcard-data/
+
+/data/
+
+/models/
