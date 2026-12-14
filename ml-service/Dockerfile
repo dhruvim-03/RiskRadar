@@ -1,11 +1,12 @@
-FROM python:3.11-slim
+FROM python:3.14-slim
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000 \
-    MODEL_DIR=/app/models
+    MODEL_DIR=/app/models \
+    ACTIVE_MODEL_VERSION=v2
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \

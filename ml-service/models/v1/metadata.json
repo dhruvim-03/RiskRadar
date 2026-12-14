@@ -1,13 +1,5 @@
 {
   "version": "v1",
-  "trained_at": "2026-09-17T18:40:22.542784",
-  "pr_auc": 1.0,
-  "precision": 1.0,
-  "recall": 1.0,
-  "baseline_lr_pr_auc": 0.97835,
-  "operating_threshold": 0.3,
-  "n_train": 4000,
-  "n_test": 1000,
   "features": [
     "amount_log",
     "hour_of_day",
@@ -44,5 +36,7 @@
     "v27",
     "v28"
   ],
-  "is_active": true
+  "is_active": false,
+  "evaluation_status": "NOT_EVALUATED",
+  "metrics_note": "Synthetic bootstrap model; no held-out evaluation metrics are available."
 }

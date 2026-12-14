@@ -29,9 +29,9 @@ class TrainResponse(BaseModel):
 
 class ModelInfoResponse(BaseModel):
     version: str
-    pr_auc: float
-    precision: float
-    recall: float
+    pr_auc: Optional[float] = None
+    precision: Optional[float] = None
+    recall: Optional[float] = None
     features: List[str]
-    trained_at: str
+    trained_at: Optional[str] = None
     is_active: bool

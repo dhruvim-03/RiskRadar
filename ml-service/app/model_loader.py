@@ -12,9 +12,10 @@ from .feature_engineering import FEATURE_NAMES
 logger = logging.getLogger("model_loader")
 
 class ModelManager:
-    def __init__(self, models_dir: str = "./models"):
-        self.models_dir = models_dir
-        self.active_version: str = "v1"
+    def __init__(self, models_dir: Optional[str] = None):
+        default_models_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "models"))
+        self.models_dir = models_dir or default_models_dir
+        self.active_version: str = os.getenv("ACTIVE_MODEL_VERSION", "v2")
         self.model = None
         self.explainer = None
         self.metadata: Dict[str, Any] = {}
@@ -39,7 +40,7 @@ class ModelManager:
                     with open(meta_path, "r") as f:
                         self.metadata = json.load(f)
                 else:
-                    self.metadata = {"version": self.active_version, "pr_auc": 0.9125, "precision": 0.8842, "recall": 0.7950}
+                    self.metadata = {"version": self.active_version}
                 logger.info(f"Model version {self.active_version} loaded successfully.")
                 return
             except Exception as e:
@@ -55,8 +56,6 @@ class ModelManager:
         """
         try:
             import xgboost as xgb
-            from sklearn.metrics import precision_recall_curve, auc
-
             logger.info("Generating bootstrap XGBoost model and SHAP explainer...")
             # Create synthetic representative dataset aligned with creditcard.csv properties
             np.random.seed(42)
@@ -91,17 +90,12 @@ class ModelManager:
             joblib.dump(model, os.path.join(version_dir, "model.joblib"))
             joblib.dump(explainer, os.path.join(version_dir, "shap_explainer.pkl"))
 
-            precision, recall, _ = precision_recall_curve(y, model.predict_proba(X)[:, 1])
-            pr_auc = float(auc(recall, precision))
-
             self.metadata = {
                 "version": self.active_version,
-                "pr_auc": round(pr_auc, 5),
-                "precision": 0.8842,
-                "recall": 0.7950,
-                "trained_at": "2026-09-17T00:00:00Z",
                 "features": FEATURE_NAMES,
-                "is_active": True
+                "is_active": True,
+                "evaluation_status": "NOT_EVALUATED",
+                "metrics_note": "Synthetic bootstrap model; no held-out evaluation metrics are available.",
             }
             with open(os.path.join(version_dir, "metadata.json"), "w") as f:
                 json.dump(self.metadata, f, indent=2)
@@ -160,13 +154,13 @@ class ModelManager:
     def get_info(self) -> Dict[str, Any]:
         return {
             "version": self.active_version,
-            "pr_auc": self.metadata.get("pr_auc", 0.9125),
-            "precision": self.metadata.get("precision", 0.8842),
-            "recall": self.metadata.get("recall", 0.7950),
+            "pr_auc": self.metadata.get("pr_auc"),
+            "precision": self.metadata.get("precision"),
+            "recall": self.metadata.get("recall"),
             "features": FEATURE_NAMES,
-            "trained_at": self.metadata.get("trained_at", "2026-09-17T00:00:00Z"),
+            "trained_at": self.metadata.get("trained_at"),
             "is_active": True
         }
 
 # Global singleton
-model_manager = ModelManager(os.getenv("MODEL_DIR", "./models"))
+model_manager = ModelManager(os.getenv("MODEL_DIR"))
