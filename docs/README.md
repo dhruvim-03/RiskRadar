@@ -1,6 +1,6 @@
 # RiskRadar Documentation
 
-RiskRadar is a portfolio-ready fraud scoring and analyst workflow platform. It combines Java 17 / Spring Boot 3, Python 3.11 / FastAPI, XGBoost with SHAP explanations, React 18 / TypeScript, and PostgreSQL 15.
+RiskRadar is a portfolio-ready fraud scoring and analyst workflow platform. It combines Java 17 / Spring Boot 3, Python 3.14 / FastAPI, XGBoost with SHAP explanations, React 18 / TypeScript, and PostgreSQL 15.
 
 ## Architecture
 

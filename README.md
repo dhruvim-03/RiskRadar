@@ -43,10 +43,10 @@ It is built as three cooperating services plus a database:
 |---|---|
 | ⚛️ **React Frontend** | Analyst & admin dashboard. Talks *only* to the backend. |
 | ☕ **Spring Boot Backend** | Single source of truth: auth, persistence, business logic, feature engineering, drift job, ML orchestration. |
-| 🐍 **FastAPI ML Service** | Internal-only scoring service that loads an XGBoost model and a SHAP explainer. No database access. |
+| 🐍 **FastAPI ML Service** | Scoring service that loads an XGBoost model and SHAP explainer; no database access. Compose keeps it private, while the documented free split-service deployment exposes it publicly with a shared API key on non-health routes. |
 | 🐘 **PostgreSQL** | Stores users, transactions, scores, drift metrics, and model versions. |
 
-> **In one sentence:** RiskRadar is not just a notebook model — it is the scoring pipeline *and* the operational tooling (explainability, drift tracking, model lifecycle) that a real fraud team needs.
+> **In one sentence:** RiskRadar combines a transaction scoring pipeline with explainability, drift tracking, and model lifecycle tooling.
 
 ---
 
@@ -54,7 +54,7 @@ It is built as three cooperating services plus a database:
 
 Manual fraud review doesn't scale, and naive ML fraud models **silently fail in production** when no one is watching them. RiskRadar addresses this with four principles:
 
-- 🎯 **Imbalance-aware:** fraud is extremely rare (≈0.17% in the training data), so accuracy is meaningless. **PR-AUC** is the primary metric.
+- 🎯 **Imbalance-aware:** **PR-AUC** is the primary metric. Dataset prevalence depends on the input file; the built-in fallback generator uses synthetic data at a 3% fraud rate.
 - 🔒 **Leakage-safe:** every velocity/rolling feature is computed *strictly* from transactions with an earlier timestamp. This is enforced by automated tests.
 - 🔍 **Explainable by default:** every score ships with the top SHAP feature contributions. Explainability is mandatory, not optional.
 - 📉 **Drift-aware:** a scheduled job compares live feature distributions against the training-time reference using **Population Stability Index (PSI)** and raises breach alerts.
@@ -159,7 +159,7 @@ flowchart TB
 | **Backend** | Java 17 · Spring Boot 3.x · Spring Web · Spring Security · Spring Data JPA · Lombok |
 | **Auth** | JWT (`jjwt`) · BCrypt password hashing · role-based `@PreAuthorize` |
 | **Database** | PostgreSQL 15 · JSONB columns for SHAP output and raw features |
-| **ML Service** | Python 3.11 · FastAPI · scikit-learn · XGBoost · SHAP · pandas · joblib |
+| **ML Service** | Python 3.14 · FastAPI · scikit-learn · XGBoost · SHAP · pandas · joblib |
 | **Frontend** | React 18 · Vite · TypeScript · React Router · Axios |
 | **UI / Styling** | Tailwind CSS · shadcn/ui · lucide-react · Recharts |
 | **Typography** | Inter (UI) · JetBrains Mono (IDs, refs, versions) |
@@ -174,11 +174,11 @@ flowchart TB
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'primaryColor':'#1E293B','primaryTextColor':'#E2E8F0','primaryBorderColor':'#3B82F6','lineColor':'#94A3B8'}}}%%
 flowchart TB
-    A[("📁 ULB Credit Card Fraud<br/>creditcard.csv<br/>284,807 txns · 492 fraud")] --> B["🧹 Preprocessing"]
+    A[("📁 Optional creditcard.csv<br/>or 5,000-row synthetic fallback<br/>configured at 3% fraud")] --> B["🧹 Preprocessing"]
     B --> C["⚙️ Feature engineering<br/>(shared feature_engineering.py)"]
     C --> D["⏳ Temporal train / test split<br/>(no shuffling across time)"]
     D --> E["📈 Baseline: Logistic Regression"]
-    D --> F["🚀 Production: XGBoost<br/>scale_pos_weight tuned via CV"]
+    D --> F["🚀 XGBoost<br/>scale_pos_weight = train negatives / positives"]
     E --> G["📏 Evaluation"]
     F --> G
     G --> H["PR-AUC (primary) · Precision · Recall<br/>Confusion matrix"]
@@ -198,7 +198,7 @@ flowchart TB
 
 ### Dataset
 
-The **ULB Credit Card Fraud** dataset: 284,807 transactions, of which only **492 are fraud**. It contains `Time`, `Amount`, and anonymized PCA components `V1`–`V28`.
+When `data/creditcard.csv` (or one of the training script's documented relative paths) is available, training reads that CSV, which is expected to use the ULB Credit Card Fraud schema (`Time`, `Amount`, `V1`–`V28`, `Class`). The repository does not include that dataset. Without it, training generates **5,000 synthetic ULB-representative rows at a configured 3% fraud rate**; those rows are not the ULB dataset and should not be described as such.
 
 ### Engineered Features
 
@@ -214,11 +214,11 @@ The **ULB Credit Card Fraud** dataset: 284,807 transactions, of which only **492
 
 ### 🔒 Leakage Prevention
 
-All rolling and velocity features use **only transactions with `transaction_time` strictly earlier than the current one**. The train/test split is **temporal**, never random. This is verified by dedicated tests on both sides of the stack (`FeatureEngineeringServiceTest` in Java and `test_feature_engineering.py` in Python) — the most important tests in the project.
+All rolling and velocity features use **only transactions with a timestamp strictly earlier than the current one**. The train/test split is temporal: rows are sorted by time and divided into the first 80% for training and final 20% for testing. The built-in generator does not create validation rows. The feature calculation has dedicated tests (`FeatureEngineeringServiceTest` in Java and `test_feature_engineering.py` in Python).
 
 ### 🎯 Why PR-AUC and Not Accuracy?
 
-With ≈0.17% fraud, a model that always predicts "legitimate" is ≈99.8% accurate and completely useless. **Precision-Recall AUC** measures how well the model ranks the rare positive class, so it is the primary metric, alongside precision and recall at the chosen operating threshold.
+Fraud is the minority class in the intended use case, so accuracy alone can hide poor fraud detection. **Precision-Recall AUC** is the primary ranking metric, alongside precision and recall at the chosen operating threshold. Report the prevalence from the exact dataset used: the built-in fallback is synthetic and configured at 3% fraud.
 
 ### 🏷️ Risk Tiers
 
@@ -571,7 +571,7 @@ All secrets live in a gitignored `.env` file. `.env.example` documents every var
 
 | Variable | Description |
 |---|---|
-| `MODEL_DIR` | Model artifact directory (default `./models`) |
+| `MODEL_DIR` | Model artifact directory (default: `ml-service/models`, relative to the service source) |
 | `ACTIVE_MODEL_VERSION` | Version to load at startup |
 | `PORT` | Default `8000` |
 | `INTERNAL_API_KEY` | Must match the backend's `ML_SERVICE_INTERNAL_KEY` |
@@ -651,7 +651,7 @@ cd frontend && npm test
 | **Passwords** | BCrypt hashing, never stored in plain text |
 | **Sessions** | Stateless JWT with expiry; expired tokens rejected |
 | **Authorization** | Role-based `@PreAuthorize` on admin endpoints, mirrored by client route guards |
-| **Service isolation** | ML service is internal-only; requires a shared internal API key |
+| **Service isolation** | Compose keeps the ML service off host ports; the split free-tier deployment requires a public ML URL and the shared API key on non-health routes |
 | **Secrets** | Environment variables only; `.env` gitignored |
 | **Input validation** | `jakarta.validation` (backend), Pydantic (ML), form validation (frontend) |
 | **CORS** | Restricted to configured origins |
