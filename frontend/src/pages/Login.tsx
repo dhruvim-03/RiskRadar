@@ -12,6 +12,8 @@ export const Login: React.FC = () => {
 
   const { login } = useAuth();
   const navigate = useNavigate();
+  const demoUsername = import.meta.env.VITE_DEMO_ANALYST_USERNAME;
+  const demoPassword = import.meta.env.VITE_DEMO_ANALYST_PASSWORD;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,6 +34,20 @@ export const Login: React.FC = () => {
       } else {
         setError(err.response?.data?.message || 'Unable to connect to authentication service.');
       }
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    if (!demoUsername || !demoPassword) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      await login(demoUsername, demoPassword);
+      navigate('/dashboard');
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Unable to sign in to the demo account.');
     } finally {
       setIsLoading(false);
     }
@@ -128,6 +144,20 @@ export const Login: React.FC = () => {
             )}
           </button>
         </form>
+
+        {demoUsername && demoPassword && (
+          <div className="mt-4">
+            <button
+              type="button"
+              onClick={handleDemoLogin}
+              disabled={isLoading}
+              className="w-full py-2.5 px-4 bg-surface border border-border text-text text-sm font-semibold rounded-lg hover:bg-background transition-colors disabled:opacity-60"
+            >
+              {isLoading ? 'Signing in…' : 'Continue as demo Analyst'}
+            </button>
+            <p className="mt-2 text-center text-[11px] text-muted">Shared read/write demo account. Do not store personal data.</p>
+          </div>
+        )}
 
         <div className="mt-6 pt-5 border-t border-border text-center">
           <p className="text-xs text-muted">

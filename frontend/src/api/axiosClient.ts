@@ -1,6 +1,8 @@
 import axios from 'axios';
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || '/api';
+const configuredTimeout = Number(import.meta.env.VITE_API_TIMEOUT_MS);
+const timeout = Number.isFinite(configuredTimeout) && configuredTimeout > 0 ? configuredTimeout : 10000;
 
 const axiosClient = axios.create({
   baseURL,
@@ -8,7 +10,7 @@ const axiosClient = axios.create({
     'Content-Type': 'application/json',
     Accept: 'application/json',
   },
-  timeout: 10000,
+  timeout,
 });
 
 // Request interceptor: Attach JWT bearer token
