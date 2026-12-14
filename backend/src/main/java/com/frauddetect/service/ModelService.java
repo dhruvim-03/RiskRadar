@@ -4,7 +4,6 @@ import com.frauddetect.dto.response.ModelVersionResponse;
 import com.frauddetect.dto.response.RetrainJobResponse;
 import com.frauddetect.entity.ModelVersion;
 import com.frauddetect.repository.ModelVersionRepository;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -112,21 +110,4 @@ public class ModelService {
                 .build();
     }
 
-    @PostConstruct
-    @Transactional
-    public void initSeedVersions() {
-        if (modelVersionRepository.count() == 0) {
-            Instant now = Instant.now();
-            modelVersionRepository.save(ModelVersion.builder()
-                    .version("v1")
-                    .trainedAt(now)
-                    .prAuc(new BigDecimal("0.91250"))
-                    .precisionAtThreshold(new BigDecimal("0.88420"))
-                    .recallAtThreshold(new BigDecimal("0.79500"))
-                    .artifactPath("models/v1/model.joblib")
-                    .isActive(true)
-                    .build());
-            log.info("Initialized active model version v1");
-        }
-    }
 }

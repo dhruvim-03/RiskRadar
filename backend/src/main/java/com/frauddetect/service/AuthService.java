@@ -37,6 +37,15 @@ public class AuthService {
     @Value("${app.auth.bootstrap-admin-password:}")
     private String bootstrapAdminPassword;
 
+    @Value("${app.auth.demo-analyst-enabled:false}")
+    private boolean demoAnalystEnabled;
+
+    @Value("${app.auth.demo-analyst-username:}")
+    private String demoAnalystUsername;
+
+    @Value("${app.auth.demo-analyst-password:}")
+    private String demoAnalystPassword;
+
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -80,6 +89,24 @@ public class AuthService {
     @PostConstruct
     @Transactional
     public void initDefaultUsers() {
+        if (demoAnalystEnabled) {
+            if (demoAnalystUsername == null || demoAnalystUsername.length() < 3 || demoAnalystUsername.length() > 50
+                    || demoAnalystPassword == null || demoAnalystPassword.length() < 12 || demoAnalystPassword.length() > 72) {
+                throw new IllegalStateException("Demo Analyst requires a 3-50 character username and 12-72 character password");
+            }
+
+            User demoAnalyst = userRepository.findByUsername(demoAnalystUsername).orElseGet(() -> User.builder()
+                    .username(demoAnalystUsername)
+                    .role("ANALYST")
+                    .build());
+            if (!"ANALYST".equals(demoAnalyst.getRole())) {
+                throw new IllegalStateException("Configured demo Analyst username is already assigned to a non-Analyst account");
+            }
+            demoAnalyst.setPasswordHash(passwordEncoder.encode(demoAnalystPassword));
+            userRepository.save(demoAnalyst);
+            log.info("Initialized public demo Analyst account: username={}", demoAnalystUsername);
+        }
+
         if (seedDemoUsers && !userRepository.existsByUsername("analyst1")) {
             userRepository.save(User.builder()
                     .username("analyst1")

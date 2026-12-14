@@ -15,3 +15,6 @@ app:
   auth:
     bootstrap-admin-username: ${BOOTSTRAP_ADMIN_USERNAME:}
     bootstrap-admin-password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+    demo-analyst-enabled: ${DEMO_ANALYST_ENABLED:false}
+    demo-analyst-username: ${DEMO_ANALYST_USERNAME:}
+    demo-analyst-password: ${DEMO_ANALYST_PASSWORD:}
