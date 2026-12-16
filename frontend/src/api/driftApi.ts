@@ -8,8 +8,8 @@ export const driftApi = {
     return res.data;
   },
 
-  computeDrift: async (): Promise<DriftMetric[]> => {
-    const res = await axiosClient.post<DriftMetric[]>('/drift/compute');
+  computeDrift: async (timeoutMs?: number): Promise<DriftMetric[]> => {
+    const res = await axiosClient.post<DriftMetric[]>('/drift/compute', undefined, { timeout: timeoutMs });
     return res.data;
   },
 };
