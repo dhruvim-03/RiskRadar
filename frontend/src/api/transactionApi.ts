@@ -11,8 +11,8 @@ export interface TransactionFilterParams {
 }
 
 export const transactionApi = {
-  getTransactions: async (params: TransactionFilterParams = {}): Promise<TransactionPageResponse> => {
-    const res = await axiosClient.get<TransactionPageResponse>('/transactions', { params });
+  getTransactions: async (params: TransactionFilterParams = {}, timeoutMs?: number): Promise<TransactionPageResponse> => {
+    const res = await axiosClient.get<TransactionPageResponse>('/transactions', { params, timeout: timeoutMs });
     return res.data;
   },
 

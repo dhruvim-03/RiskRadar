@@ -72,10 +72,8 @@ Import the GitHub repo into Vercel and set **Root Directory** to `frontend`. Use
 |---|---|
 | `VITE_API_BASE_URL` | `https://<spring-service>.onrender.com/api` |
 | `VITE_API_TIMEOUT_MS` | `240000` |
-| `VITE_DEMO_ANALYST_USERNAME` | Same demo username as the Spring service |
-| `VITE_DEMO_ANALYST_PASSWORD` | Same demo password as the Spring service |
 
-The `VITE_DEMO_ANALYST_PASSWORD` is intentionally public: Vite embeds it in the shipped frontend so the login screen can offer a one-click demo. Use only a shared Analyst account with non-sensitive disposable data. Never put `JWT_SECRET`, database credentials, or `ML_SERVICE_INTERNAL_KEY` in Vercel.
+Vite variables are public in the built frontend. Do not set demo credentials, `JWT_SECRET`, database credentials, or `ML_SERVICE_INTERNAL_KEY` in Vercel. If you enable the server-side demo Analyst, share its login details separately and enter them through the normal login form.
 
 Deploy, copy the production origin (such as `https://<project>.vercel.app`), put it into Spring's `CORS_ALLOWED_ORIGINS`, and redeploy Spring. Rebuild Vercel after changing any `VITE_` value. Do not use `*` for CORS.
 
@@ -86,7 +84,7 @@ Deploy, copy the production origin (such as `https://<project>.vercel.app`), put
 - FastAPI: `GET https://<ml-service>.onrender.com/health` checks that the model and SHAP explainer loaded.
 - PostgreSQL: check the Supabase project health in its dashboard. In local Compose, the `postgres` container uses `pg_isready` as its Docker health check.
 
-Then open the Vercel link and click **Continue as demo Analyst**. Submit a disposable transaction and confirm its detail page loads. A public demo account is shared; periodically clear demo data if needed.
+Then open the Vercel link and sign in through the normal login form or register an Analyst account. Submit a disposable transaction and confirm its detail page loads. A public demo account is shared; periodically clear demo data if needed.
 
 ## Local Docker Compose notes
 
