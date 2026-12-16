@@ -35,7 +35,7 @@ export const Admin: React.FC = () => {
       setVersions(Array.isArray(response) ? response : []);
     } catch (cause: any) {
       if (cause?.response?.status === 403) { setForbidden(true); setError(''); }
-      else setError(cause?.response?.data?.message || 'Model versions could not be loaded. The API may still be waking up.');
+      else setError(cause?.response?.data?.message || 'Model versions could not be loaded. Please retry.');
     } finally { if (showLoading) setLoading(false); }
   }, []);
 
@@ -92,7 +92,7 @@ export const Admin: React.FC = () => {
       await loadVersions(false);
     } catch (cause: any) {
       if (cause?.response?.status === 403) setForbidden(true);
-      setRegisterError(cause?.response?.data?.message || (cause?.response?.status===403?'Your account does not have permission to register model versions.':'Could not register this version. The service may be waking up.'));
+      setRegisterError(cause?.response?.data?.message || (cause?.response?.status===403?"You don't have access":'Could not register this version. Please retry.'));
     } finally { setRegistering(false); }
   };
 
@@ -105,7 +105,7 @@ export const Admin: React.FC = () => {
     } catch (cause: any) {
       setIsRetraining(false);
       if (cause?.response?.status === 403) setForbidden(true);
-      toast({ title: cause?.response?.status===403?'Access denied':'Could not start retraining', description: cause?.response?.data?.message || 'The service may be waking up. Please try again.', variant: 'danger', duration: 8000 });
+      toast({ title: cause?.response?.status===403?'Access denied':'Could not start retraining', description: cause?.response?.data?.message || 'The retraining request could not be started. Please retry.', variant: 'danger', duration: 8000 });
     }
   };
 

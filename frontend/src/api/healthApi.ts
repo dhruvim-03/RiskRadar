@@ -24,8 +24,8 @@ export async function checkHealth(timeoutMs = 8000): Promise<HealthResponse> {
 
 export function isColdStartOrNetworkError(error: unknown): boolean {
   if (!axios.isAxiosError(error)) return false;
-  if (!error.response) return true;
-  if (error.code === 'ECONNABORTED' || error.code === 'ERR_NETWORK') return true;
-  const status = error.response.status;
-  return status === 502 || status === 503 || status === 504;
+  if (error.code === 'ERR_CANCELED') return false;
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' || error.code === 'ERR_NETWORK') return true;
+  if (!error.response) return Boolean(error.request);
+  return [502, 503, 504].includes(error.response.status);
 }

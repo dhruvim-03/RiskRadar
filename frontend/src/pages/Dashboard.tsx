@@ -224,7 +224,7 @@ function getErrorMessage(error: unknown): string {
   const responseMessage = (error as { response?: { data?: { message?: string } } })
     ?.response?.data?.message;
   if (responseMessage) return responseMessage;
-  return 'The API did not respond. Free-tier services can take a few minutes to wake; retry after the connection returns.';
+  return 'Unable to load dashboard data. Please retry.';
 }
 
 function formatNumber(value: number): string {

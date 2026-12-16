@@ -62,7 +62,6 @@ export const Login: React.FC = () => {
   const [wakeAttempt, setWakeAttempt] = useState(0);
 
   const cancelledRef = useRef(false);
-  const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wakeTickerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -78,7 +77,7 @@ export const Login: React.FC = () => {
     if (storedNotice) {
       setSessionNotice(storedNotice);
     } else if (reason === 'session-expired') {
-      setSessionNotice('Your session has expired. Please sign in again.');
+      setSessionNotice('Your session expired. Please log in again.');
     }
 
     if (reason) {
@@ -89,10 +88,6 @@ export const Login: React.FC = () => {
   }, [searchParams, setSearchParams]);
 
   const stopWakeTimers = () => {
-    if (slowTimerRef.current) {
-      clearTimeout(slowTimerRef.current);
-      slowTimerRef.current = null;
-    }
     if (wakeTickerRef.current) {
       clearInterval(wakeTickerRef.current);
       wakeTickerRef.current = null;
@@ -193,13 +188,6 @@ export const Login: React.FC = () => {
     setIsWakingServer(false);
     setWakeElapsedSeconds(0);
     setWakeAttempt(0);
-
-    // If initial login request takes > 3s, surface the free-tier cold-start progress UI
-    slowTimerRef.current = setTimeout(() => {
-      if (!cancelledRef.current) {
-        startWakeTicker();
-      }
-    }, 3000);
 
     const trimmedUser = username.trim();
 

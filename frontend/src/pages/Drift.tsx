@@ -31,7 +31,7 @@ export const Drift: React.FC = () => {
       setMetrics(Array.isArray(response) ? response : []);
       setSelectedFeature(current => current && response.some(metric => metric.featureName === current) ? current : response[0]?.featureName || '');
     } catch (cause: any) {
-      setError(cause?.response?.data?.message || 'Drift metrics could not be loaded. The free-tier API may still be waking up.');
+      setError(cause?.response?.data?.message || 'Drift metrics could not be loaded. Please retry.');
     } finally { setLoading(false); }
   }, []);
 
@@ -64,7 +64,7 @@ export const Drift: React.FC = () => {
       setSelectedFeature(current=>current&&response.some(metric=>metric.featureName===current)?current:response[0]?.featureName||'');
       toast({ title: 'Drift analysis complete', description: 'The latest metrics have been refreshed.', variant: 'success' });
     } catch (cause: any) {
-      toast({ title: 'Drift analysis failed', description: cause?.response?.data?.message || 'The service may be waking up. Retry when it is available.', variant: 'danger', duration: 7000 });
+      toast({ title: 'Drift analysis failed', description: cause?.response?.data?.message || 'The analysis could not be completed. Please retry.', variant: 'danger', duration: 7000 });
     } finally { setComputing(false); }
   };
 

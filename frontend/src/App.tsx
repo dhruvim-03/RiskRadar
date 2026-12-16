@@ -4,6 +4,9 @@ import { useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { AssistantLauncher } from './components/AssistantLauncher';
+import { GuidedTourProvider, useGuidedTour } from './components/GuidedTour';
+import { AssistantPageContextProvider } from './context/AssistantPageContext';
 
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
 const Register = lazy(() => import('./pages/Register').then((module) => ({ default: module.Register })));
@@ -16,9 +19,10 @@ const DesignPreview = lazy(() =>
   import('./pages/DesignPreview').then((module) => ({ default: module.DesignPreview }))
 );
 
-const AppLayout: React.FC = () => {
+const AppLayoutContent: React.FC = () => {
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('riskradar-sidebar-collapsed') === 'true');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { startTour } = useGuidedTour();
 
   const toggleCollapsed = useCallback(() => {
     setCollapsed((current) => !current);
@@ -38,6 +42,7 @@ const AppLayout: React.FC = () => {
         onToggleCollapse={toggleCollapsed}
         mobileOpen={mobileOpen}
         onCloseMobile={closeMobile}
+        onStartTour={startTour}
       />
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar onOpenMobileMenu={() => setMobileOpen(true)} />
@@ -45,9 +50,16 @@ const AppLayout: React.FC = () => {
           <Outlet />
         </main>
       </div>
+      <AssistantLauncher onStartTour={startTour} />
     </div>
   );
 };
+
+const AppLayout: React.FC = () => <GuidedTourProvider>
+  <AssistantPageContextProvider>
+    <AppLayoutContent />
+  </AssistantPageContextProvider>
+</GuidedTourProvider>;
 
 export const App: React.FC = () => {
   const { isAuthenticated } = useAuth();

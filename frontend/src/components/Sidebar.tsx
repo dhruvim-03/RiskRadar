@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Activity,
+  Compass,
   Cpu,
   LayoutDashboard,
   LogOut,
@@ -21,6 +22,7 @@ export interface SidebarProps {
   onToggleCollapse: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
+  onStartTour?: () => void;
 }
 
 interface NavItem {
@@ -44,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onToggleCollapse,
   mobileOpen,
   onCloseMobile,
+  onStartTour,
 }) => {
   const { user, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
@@ -255,6 +258,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           )}
         </nav>
+
+        {onStartTour && <div className="px-3 pb-3">
+          <Tooltip content="Start guided tour" placement={collapsed ? 'right' : 'top'}>
+            <button type="button" onClick={() => { onCloseMobile(); onStartTour(); }} className={cn('flex w-full items-center gap-3 rounded-lg border border-white/[0.08] px-3 py-2.5 text-sm font-medium text-slate-300/90 transition hover:border-primary/30 hover:bg-primary/10 hover:text-white', collapsed && 'md:justify-center md:px-2')} data-tour="start-guided-tour">
+              <Compass className="h-4 w-4 shrink-0" aria-hidden="true"/><span className={cn('truncate',collapsed&&'md:hidden')}>Guided tour</span>
+            </button>
+          </Tooltip>
+        </div>}
 
         {/* Expand button when collapsed on desktop */}
         {collapsed && (

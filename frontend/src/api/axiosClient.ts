@@ -15,6 +15,35 @@ const axiosClient = axios.create({
   timeout,
 });
 
+function storedJwtHasExpired(): boolean {
+  const token = localStorage.getItem('token');
+  if (!token) return false;
+
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return false;
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const decoded = atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '='));
+    const claims = JSON.parse(decoded) as { exp?: unknown };
+    return typeof claims.exp === 'number' && claims.exp * 1000 <= Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function redirectToLoginForExpiredSession(): void {
+  const message = 'Your session expired. Please log in again.';
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  try {
+    sessionStorage.setItem(AUTH_NOTICE_STORAGE_KEY, message);
+  } catch {
+    // Login also reads the redirect reason if session storage is unavailable.
+  }
+  apiEvents.emit('unauthorized', { message });
+  window.location.assign('/login?reason=session-expired');
+}
+
 // Request interceptor: Attach JWT bearer token
 axiosClient.interceptors.request.use(
   (config) => {
@@ -27,7 +56,7 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor: Global 401, 403, and cold-start/network handling
+// Response interceptor: Global auth and network handling
 axiosClient.interceptors.response.use(
   (response) => {
     apiEvents.emit('awake', undefined);
@@ -40,25 +69,26 @@ axiosClient.interceptors.response.use(
     const isAuthPage = currentPath === '/login' || currentPath === '/register';
 
     if (status === 401) {
-      if (!isAuthPage) {
-        const message = 'Your session has expired. Please sign in again.';
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        try {
-          sessionStorage.setItem(AUTH_NOTICE_STORAGE_KEY, message);
-        } catch {
-          // Ignore storage access errors
-        }
-        apiEvents.emit('unauthorized', { message });
-        window.location.assign('/login?reason=session-expired');
+      const hasStoredSession = Boolean(localStorage.getItem('token'));
+      if (!isAuthPage || hasStoredSession) {
+        redirectToLoginForExpiredSession();
       }
       return Promise.reject(error);
     }
 
     if (status === 403) {
-      const message =
-        error?.response?.data?.message ||
-        'You do not have permission to access this resource or perform this action.';
+      if (storedJwtHasExpired()) {
+        redirectToLoginForExpiredSession();
+        return Promise.reject(error);
+      }
+
+      const message = "You don't have access";
+      if (error?.response) {
+        const data = error.response.data;
+        error.response.data = data && typeof data === 'object'
+          ? { ...data, message }
+          : { message };
+      }
       apiEvents.emit('forbidden', { message, url: requestUrl });
       return Promise.reject(error);
     }

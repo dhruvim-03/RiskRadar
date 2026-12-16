@@ -11,6 +11,7 @@ import { CardSkeleton } from '../components/LoadingSkeleton';
 import { ErrorState } from '../components/ErrorState';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/ui';
+import { useAssistantPageContext } from '../context/AssistantPageContext';
 
 const LONG_TIMEOUT = 240_000;
 const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
@@ -20,6 +21,7 @@ export const TransactionDetail: React.FC = () => {
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
   const { toast } = useToast();
+  const { setTransaction } = useAssistantPageContext();
   const [tx, setTx] = useState<Transaction | null>(null);
   const [features, setFeatures] = useState<ShapFeature[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,11 +42,23 @@ export const TransactionDetail: React.FC = () => {
         catch { setFeatures([]); }
       }
     } catch (cause: any) {
-      setError(cause?.response?.data?.message || 'The transaction could not be loaded. The API may still be waking up.');
+      setError(cause?.response?.data?.message || 'The transaction could not be loaded. Please retry.');
     } finally { setLoading(false); }
   }, [id]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    setTransaction(tx ? {
+      riskTier: tx.riskTier,
+      fraudProbability: Number(tx.fraudProbability) || 0,
+      shapTopFeatures: features.slice(0, 10).map(feature => ({
+        feature: feature.feature,
+        value: Number(feature.value) || 0,
+        contribution: Number(feature.contribution) || 0,
+      })),
+    } : undefined);
+  }, [features, setTransaction, tx]);
 
   const sendFeedback = async () => {
     if (!tx || feedbackAction === null) return;
@@ -55,7 +69,7 @@ export const TransactionDetail: React.FC = () => {
       toast({ title: 'Feedback saved', description: feedbackAction ? 'Marked as confirmed fraud.' : 'Marked as legitimate.', variant: 'success' });
       setFeedbackAction(null);
     } catch (cause: any) {
-      toast({ title: 'Could not save feedback', description: cause?.response?.data?.message || 'The API may be waking up. Please try again.', variant: 'danger', duration: 7000 });
+      toast({ title: 'Could not save feedback', description: cause?.response?.data?.message || 'Please try saving your feedback again.', variant: 'danger', duration: 7000 });
     } finally { setUpdating(false); }
   };
 

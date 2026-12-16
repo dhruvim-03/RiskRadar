@@ -9,7 +9,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { checkHealth } from '../api/healthApi';
+import { checkHealth, isColdStartOrNetworkError } from '../api/healthApi';
 import { transactionApi } from '../api/transactionApi';
 import { useTheme } from '../context/ThemeContext';
 import { apiEvents } from '../lib/apiEvents';
@@ -21,7 +21,7 @@ export interface TopBarProps {
   onOpenMobileMenu: () => void;
 }
 
-type SystemHealthStatus = 'operational' | 'waking' | 'down';
+type SystemHealthStatus = 'checking' | 'operational' | 'waking' | 'down';
 
 interface BreadcrumbSegment {
   label: string;
@@ -57,7 +57,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
   const { theme, toggleTheme } = useTheme();
 
   // Live /health polling state
-  const [healthStatus, setHealthStatus] = useState<SystemHealthStatus>('waking');
+  const [healthStatus, setHealthStatus] = useState<SystemHealthStatus>('checking');
   const [healthChecking, setHealthChecking] = useState(false);
 
   // Global search state
@@ -73,10 +73,6 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
 
   const pollHealth = useCallback(async () => {
     setHealthChecking(true);
-    let slowTimer: ReturnType<typeof setTimeout> | null = setTimeout(() => {
-      setHealthStatus((prev) => (prev === 'operational' ? prev : 'waking'));
-    }, 2500);
-
     try {
       const data = await checkHealth(12000);
       if (data?.status === 'UP') {
@@ -88,13 +84,12 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
       // Timeouts / 502 / 503 on Render free tier mean server is waking up; explicit 503 DOWN or repeated hard errors show Down
       if (err?.response?.status === 503 && err?.response?.data?.status === 'DOWN') {
         setHealthStatus('down');
-      } else if (err?.code === 'ECONNABORTED' || err?.response?.status === 502 || !err?.response) {
+      } else if (isColdStartOrNetworkError(err)) {
         setHealthStatus('waking');
       } else {
         setHealthStatus('down');
       }
     } finally {
-      if (slowTimer) clearTimeout(slowTimer);
       setHealthChecking(false);
     }
   }, []);
@@ -198,6 +193,12 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
   };
 
   const statusMeta = {
+    checking: {
+      label: 'Checking status',
+      shortLabel: 'Checking',
+      dotClass: 'bg-slate-400 animate-pulse',
+      pillClass: 'border-border bg-surface-muted text-muted',
+    },
     operational: {
       label: 'All systems operational',
       shortLabel: 'Operational',
