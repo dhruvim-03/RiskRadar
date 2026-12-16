@@ -1,268 +1,99 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Calendar,
-  DollarSign,
-  Tag,
-  CreditCard,
-  ChevronDown,
-  ChevronUp,
-  Cpu,
-  CheckCircle2,
-  AlertOctagon,
-  Clock
-} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, Clipboard, Clock3, Copy, ShieldCheck, UserRound } from 'lucide-react';
 import { transactionApi } from '../api/transactionApi';
-import { Transaction, ShapFeature } from '../types';
+import { ShapFeature, Transaction } from '../types';
 import { useAuth } from '../context/AuthContext';
 import { RiskBadge } from '../components/RiskBadge';
 import { FraudGauge } from '../components/FraudGauge';
 import { ShapBarChart } from '../components/ShapBarChart';
 import { CardSkeleton } from '../components/LoadingSkeleton';
 import { ErrorState } from '../components/ErrorState';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { useToast } from '../components/ui';
+
+const LONG_TIMEOUT = 240_000;
+const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
 
 export const TransactionDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
-
+  const { toast } = useToast();
   const [tx, setTx] = useState<Transaction | null>(null);
+  const [features, setFeatures] = useState<ShapFeature[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [rawExpanded, setRawExpanded] = useState(false);
-  const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
-  const [updatingFeedback, setUpdatingFeedback] = useState(false);
+  const [error, setError] = useState('');
+  const [feedbackAction, setFeedbackAction] = useState<boolean | null>(null);
+  const [updating, setUpdating] = useState(false);
 
-  const fetchDetail = async () => {
-    if (!id) return;
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async () => {
+    const numericId = Number(id);
+    if (!id || !Number.isSafeInteger(numericId) || numericId <= 0) { setError('The transaction ID is invalid.'); setLoading(false); return; }
+    setLoading(true); setError('');
     try {
-      const data = await transactionApi.getTransactionDetail(Number(id));
-      setTx(data);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Transaction not found or could not be loaded.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchDetail();
+      const detail = await transactionApi.getTransactionDetail(numericId, LONG_TIMEOUT);
+      setTx(detail);
+      if (detail.shapTopFeatures?.length) setFeatures(detail.shapTopFeatures);
+      else {
+        try { const explanation = await transactionApi.getTransactionExplanation(numericId, LONG_TIMEOUT); setFeatures(explanation.shapTopFeatures || []); }
+        catch { setFeatures([]); }
+      }
+    } catch (cause: any) {
+      setError(cause?.response?.data?.message || 'The transaction could not be loaded. The API may still be waking up.');
+    } finally { setLoading(false); }
   }, [id]);
 
-  const handleFeedback = async (isFraud: boolean) => {
-    if (!tx) return;
-    setUpdatingFeedback(true);
+  useEffect(() => { void load(); }, [load]);
+
+  const sendFeedback = async () => {
+    if (!tx || feedbackAction === null) return;
+    setUpdating(true);
     try {
-      await transactionApi.updateFeedback(tx.transactionId, isFraud);
-      setTx({ ...tx, isConfirmedFraud: isFraud });
-      setFeedbackSuccess(
-        isFraud ? 'Transaction marked as confirmed fraud.' : 'Transaction marked as confirmed legitimate.'
-      );
-      setTimeout(() => setFeedbackSuccess(null), 4000);
-    } catch (err: any) {
-      alert('Failed to update fraud feedback');
-    } finally {
-      setUpdatingFeedback(false);
-    }
+      await transactionApi.updateFeedback(tx.transactionId, feedbackAction, LONG_TIMEOUT);
+      setTx(current => current ? { ...current, isConfirmedFraud: feedbackAction } : current);
+      toast({ title: 'Feedback saved', description: feedbackAction ? 'Marked as confirmed fraud.' : 'Marked as legitimate.', variant: 'success' });
+      setFeedbackAction(null);
+    } catch (cause: any) {
+      toast({ title: 'Could not save feedback', description: cause?.response?.data?.message || 'The API may be waking up. Please try again.', variant: 'danger', duration: 7000 });
+    } finally { setUpdating(false); }
   };
 
-  if (loading) {
-    return (
-      <div className="space-y-6">
-        <div className="h-6 bg-slate-200 dark:bg-slate-800 rounded w-32 animate-pulse" />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <CardSkeleton />
-          <CardSkeleton />
-        </div>
-      </div>
-    );
-  }
+  const copyReference = async () => {
+    if (!tx) return;
+    try { await navigator.clipboard.writeText(tx.transactionRef); toast({ title: 'Reference copied', variant: 'success' }); }
+    catch { toast({ title: 'Clipboard unavailable', description: 'Copy the reference manually from the header.', variant: 'warning' }); }
+  };
 
-  if (error || !tx) {
-    return (
-      <ErrorState
-        title="Transaction Not Found"
-        message={error || 'Unable to retrieve record details.'}
-        onRetry={() => navigate('/transactions')}
-      />
-    );
-  }
+  if (loading) return <div className="space-y-5"><div className="h-7 w-56 animate-pulse rounded bg-surface-muted"/><div className="grid gap-5 lg:grid-cols-2"><CardSkeleton/><CardSkeleton/></div></div>;
+  if (error || !tx) return <ErrorState title="Transaction unavailable" message={error || 'No transaction data was returned.'} onRetry={() => void load()}/>;
+  const orderedFeatures = [...features].sort((a,b)=>Math.abs(b.contribution)-Math.abs(a.contribution));
+  const strongest = orderedFeatures[0];
+  const reviewLabel = tx.isConfirmedFraud === true ? 'Confirmed fraud' : tx.isConfirmedFraud === false ? 'Marked legitimate' : 'Awaiting analyst review';
 
-  const modelVer = tx.modelVersion || 'v1';
-
-  return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Back button & Title Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => navigate(-1)}
-            className="p-2 rounded-lg bg-surface border border-border text-muted hover:text-text transition-colors"
-            title="Back to transaction feed"
-            aria-label="Back to transaction feed"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold tracking-tight text-text font-mono">
-                {tx.transactionRef}
-              </h1>
-              <RiskBadge riskTier={tx.riskTier} />
-            </div>
-            <p className="text-xs text-muted mt-0.5 font-mono">ID: #{tx.transactionId} · Scored in real-time</p>
-          </div>
-        </div>
-
-        {/* Feedback action buttons for analyst feedback loop */}
-        <div className="flex items-center gap-2">
-          {tx.isConfirmedFraud === true ? (
-            <span className="px-3 py-1.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-medium flex items-center gap-1.5">
-              <AlertOctagon className="w-4 h-4" /> Confirmed Fraud
-            </span>
-          ) : tx.isConfirmedFraud === false ? (
-            <span className="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4" /> Confirmed Legitimate
-            </span>
-          ) : (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => handleFeedback(false)}
-                disabled={updatingFeedback}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-border bg-surface text-muted hover:text-emerald-600 hover:border-emerald-500/30 transition-colors"
-              >
-                Mark Legitimate
-              </button>
-              <button
-                onClick={() => handleFeedback(true)}
-                disabled={updatingFeedback}
-                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-red-500/10 border border-red-500/20 text-red-600 hover:bg-red-500/20 transition-colors"
-              >
-                Confirm Fraud
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {feedbackSuccess && (
-        <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2 animate-fade-in">
-          <CheckCircle2 className="w-4 h-4" />
-          <span>{feedbackSuccess}</span>
-        </div>
-      )}
-
-      {/* Two-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left Column: Transaction Fields Card */}
-        <div className="bg-surface rounded-xl p-6 border border-border shadow-sm space-y-5">
-          <div className="border-b border-border pb-3">
-            <h2 className="text-base font-semibold text-text">Transaction Metadata</h2>
-            <p className="text-xs text-muted mt-0.5">Core payment event details</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 text-xs">
-            <div className="p-3 rounded-lg bg-background border border-border">
-              <div className="text-muted flex items-center gap-1.5 mb-1">
-                <DollarSign className="w-3.5 h-3.5" /> Amount
-              </div>
-              <span className="font-mono text-base font-bold text-text">${tx.amount.toFixed(2)}</span>
-            </div>
-
-            <div className="p-3 rounded-lg bg-background border border-border">
-              <div className="text-muted flex items-center gap-1.5 mb-1">
-                <CreditCard className="w-3.5 h-3.5" /> Account ID
-              </div>
-              <span className="font-mono text-sm font-semibold text-text">{tx.accountId}</span>
-            </div>
-
-            <div className="p-3 rounded-lg bg-background border border-border">
-              <div className="text-muted flex items-center gap-1.5 mb-1">
-                <Tag className="w-3.5 h-3.5" /> Merchant Category
-              </div>
-              <span className="capitalize font-medium text-text">{tx.merchantCategory || 'Uncategorized'}</span>
-            </div>
-
-            <div className="p-3 rounded-lg bg-background border border-border">
-              <div className="text-muted flex items-center gap-1.5 mb-1">
-                <Calendar className="w-3.5 h-3.5" /> Transaction Time
-              </div>
-              <span className="text-text font-mono text-[11px]">
-                {new Date(tx.transactionTime).toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          {/* Collapsible Advanced Raw Features */}
-          <div className="pt-2 border-t border-border">
-            <button
-              onClick={() => setRawExpanded(!rawExpanded)}
-              className="w-full flex items-center justify-between text-xs font-medium text-muted hover:text-text py-2"
-            >
-              <span>Advanced PCA & Raw Vector Payload</span>
-              {rawExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-            </button>
-
-            {rawExpanded && (
-              <div className="mt-2 p-3 bg-background rounded-lg border border-border max-h-56 overflow-y-auto font-mono text-[11px] text-muted space-y-1">
-                {tx.rawFeatures && Object.keys(tx.rawFeatures).length > 0 ? (
-                  Object.entries(tx.rawFeatures).map(([k, v]) => (
-                    <div key={k} className="flex justify-between py-0.5 border-b border-border/50">
-                      <span className="text-text font-semibold">{k}:</span>
-                      <span>{typeof v === 'number' ? v.toFixed(5) : String(v)}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="text-center py-2 text-muted">No additional raw features attached.</div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Risk Assessment & SHAP Explainability */}
-        <div className="bg-surface rounded-xl p-6 border border-border shadow-sm space-y-6">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <div>
-              <h2 className="text-base font-semibold text-text">ML Risk & Explainability</h2>
-              <p className="text-xs text-muted mt-0.5">XGBoost prediction & SHAP TreeExplainer breakdown</p>
-            </div>
-
-            {/* Model Version Chip */}
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-muted">Model:</span>
-              {isAdmin ? (
-                <Link
-                  to="/admin"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-purple-500/10 border border-purple-500/20 text-purple-600 dark:text-purple-400 text-xs font-mono font-medium hover:underline"
-                  title="View model version in Admin management"
-                >
-                  <Cpu className="w-3 h-3" />
-                  {modelVer}
-                </Link>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-text text-xs font-mono">
-                  {modelVer}
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Radial Risk Gauge */}
-          <FraudGauge probability={tx.fraudProbability} riskTier={tx.riskTier} />
-
-          {/* SHAP Feature Contribution Chart */}
-          <div className="pt-4 border-t border-border">
-            <h3 className="text-xs font-semibold text-text uppercase tracking-wider mb-3">
-              Top Contributing Features (SHAP)
-            </h3>
-            <ShapBarChart features={tx.shapTopFeatures || []} />
-          </div>
-        </div>
-      </div>
+  return <div className="space-y-6 animate-fade-in">
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-3"><button onClick={()=>navigate(-1)} aria-label="Back" className="rounded-lg border border-border bg-surface p-2 text-muted hover:text-text"><ArrowLeft className="h-4 w-4"/></button><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h1 className="truncate font-mono text-xl font-bold text-text" data-tour="transaction-reference">{tx.transactionRef}</h1><button onClick={()=>void copyReference()} title="Copy transaction reference" aria-label="Copy transaction reference" className="rounded-md p-1.5 text-muted hover:bg-surface-muted hover:text-text"><Copy className="h-4 w-4"/></button><RiskBadge riskTier={tx.riskTier} size="lg"/></div><p className="mt-1 text-xs text-muted">Transaction #{tx.transactionId}</p></div></div>
+      <Link to="/transactions" className="text-sm font-medium text-primary hover:underline">All transactions</Link>
     </div>
-  );
+
+    <section className="grid gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm sm:grid-cols-2 xl:grid-cols-4" data-tour="transaction-summary">
+      <div><p className="text-xs uppercase tracking-wide text-muted">Account</p><p className="mt-1 flex items-center gap-2 font-mono font-semibold text-text"><UserRound className="h-4 w-4 text-muted"/>{tx.accountId}</p></div>
+      <div><p className="text-xs uppercase tracking-wide text-muted">Amount</p><p className="mt-1 text-xl font-bold text-text">{currency.format(tx.amount)}</p></div>
+      <div><p className="text-xs uppercase tracking-wide text-muted">Transaction time</p><time dateTime={tx.transactionTime} title={new Date(tx.transactionTime).toLocaleString()} className="mt-1 block text-sm text-text">{new Date(tx.transactionTime).toLocaleString()}</time></div>
+      <div><p className="text-xs uppercase tracking-wide text-muted">Merchant category</p><p className="mt-1 text-sm capitalize text-text">{tx.merchantCategory || 'Not provided'}</p></div>
+    </section>
+
+    <div className="grid gap-5 xl:grid-cols-[minmax(280px,.8fr)_minmax(0,1.5fr)]">
+      <section className="rounded-xl border border-border bg-surface p-5 shadow-sm" data-tour="transaction-gauge"><div className="flex items-center justify-between"><div><h2 className="font-semibold text-text">Fraud probability</h2><p className="mt-1 text-xs text-muted">Score returned by the active model</p></div><ShieldCheck className="h-5 w-5 text-primary"/></div><FraudGauge probability={Number(tx.fraudProbability)||0} riskTier={tx.riskTier}/><div className="rounded-lg bg-background p-3 text-xs text-muted">Model version <span className="font-mono font-semibold text-text">{tx.modelVersion || 'Not reported'}</span></div></section>
+      <section className="rounded-xl border border-border bg-surface p-5 shadow-sm" data-tour="transaction-shap"><div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="font-semibold text-text">Why the model scored it this way</h2><p className="mt-1 text-xs text-muted">SHAP contributions show each feature’s direction and impact.</p></div>{isAdmin&&tx.modelVersion&&<Link to="/admin" className="text-xs text-primary hover:underline">Model details</Link>}</div>{strongest&&<p className="mt-4 rounded-lg border border-border bg-background px-3 py-2 text-sm text-text"><span className="font-mono font-semibold">{strongest.feature}</span> {strongest.contribution>0?'raised':'lowered'} the fraud risk the most.</p>}<div className="mt-4"><ShapBarChart features={orderedFeatures}/></div><p className="mt-3 text-[11px] text-muted">Positive contributions move the score toward fraud; negative contributions move it away.</p></section>
+    </div>
+
+    <div className="grid gap-5 lg:grid-cols-2">
+      <section className="rounded-xl border border-border bg-surface p-5 shadow-sm" data-tour="transaction-feedback"><div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold text-text">Analyst feedback</h2><p className="mt-1 text-xs text-muted">Record the review outcome for this transaction.</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${tx.isConfirmedFraud===true?'bg-red-500/10 text-red-600':tx.isConfirmedFraud===false?'bg-emerald-500/10 text-emerald-600':'bg-surface-muted text-muted'}`}>{reviewLabel}</span></div><div className="mt-5 flex flex-wrap gap-2"><button disabled={updating} onClick={()=>setFeedbackAction(true)} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">Confirm fraud</button><button disabled={updating} onClick={()=>setFeedbackAction(false)} className="rounded-lg border border-border px-4 py-2 text-sm font-semibold text-text hover:bg-surface-muted disabled:opacity-50">Mark legitimate</button></div></section>
+      <section className="rounded-xl border border-border bg-surface p-5 shadow-sm"><div className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-primary"/><h2 className="font-semibold text-text">Event timeline</h2></div><ol className="mt-4 space-y-4 border-l border-border pl-4 text-sm"><li><p className="font-medium text-text">Received</p><p className="text-xs text-muted">Receipt timestamp is not provided by the API.</p></li><li><p className="font-medium text-text">Scored</p><time dateTime={tx.scoredAt || undefined} className="text-xs text-muted">{tx.scoredAt ? new Date(tx.scoredAt).toLocaleString() : 'Scoring time not reported'}</time></li><li><p className="font-medium text-text">Reviewed</p><p className="text-xs text-muted">{tx.isConfirmedFraud===null||tx.isConfirmedFraud===undefined?'No review recorded':`${reviewLabel}. Review timestamp is not provided by the API.`}</p></li></ol></section>
+    </div>
+
+    <ConfirmDialog isOpen={feedbackAction!==null} title={feedbackAction?'Confirm fraud classification?':'Mark as legitimate?'} message={feedbackAction?'This records the analyst outcome as confirmed fraud.':'This records the analyst outcome as legitimate.'} confirmLabel={feedbackAction?'Confirm fraud':'Mark legitimate'} isDestructive={feedbackAction===true} isLoading={updating} onConfirm={()=>void sendFeedback()} onCancel={()=>!updating&&setFeedbackAction(null)}/>
+  </div>;
 };

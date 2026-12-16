@@ -1,496 +1,155 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  Search,
-  ChevronRight,
-  ChevronLeft,
-  Plus,
-  ArrowUpDown,
-  Filter,
-  RefreshCw,
-  X
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { AlertCircle, ArrowUpRight, ChevronLeft, ChevronRight, Clock3, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { transactionApi } from '../api/transactionApi';
-import { Transaction } from '../types';
+import { ShapFeature, Transaction, TransactionPageResponse } from '../types';
 import { RiskBadge } from '../components/RiskBadge';
+import { FraudGauge } from '../components/FraudGauge';
+import { ShapBarChart } from '../components/ShapBarChart';
 import { TableSkeleton } from '../components/LoadingSkeleton';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { Drawer, Modal, useToast } from '../components/ui';
+
+const LONG_TIMEOUT = 240_000;
+const currency = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' });
+const relativeTime = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+const relativeDate = (value: string) => {
+  const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [['year', 31_536_000], ['month', 2_592_000], ['week', 604_800], ['day', 86_400], ['hour', 3_600], ['minute', 60]];
+  for (const [unit, size] of units) if (Math.abs(seconds) >= size) return relativeTime.format(Math.round(seconds / size), unit);
+  return relativeTime.format(seconds, 'second');
+};
+const makeRef = () => `TXN-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+const nowLocalInput = () => {
+  const date = new Date();
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
 
 export const Transactions: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
-
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [totalElements, setTotalElements] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(15);
+  const [params, setParams] = useSearchParams();
+  const { toast } = useToast();
+  const riskTier = params.get('riskTier') || 'ALL';
+  const search = params.get('search') || '';
+  const startDate = params.get('startDate') || '';
+  const endDate = params.get('endDate') || '';
+  const page = Math.max(0, Number(params.get('page') || 0) || 0);
+  const pageSize = [10, 15, 25, 50].includes(Number(params.get('size'))) ? Number(params.get('size')) : 15;
+  const [searchInput, setSearchInput] = useState(search);
+  const [data, setData] = useState<TransactionPageResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  // Filters
-  const riskTierParam = searchParams.get('riskTier') || 'ALL';
-  const [riskTier, setRiskTier] = useState<string>(riskTierParam);
-  const [search, setSearch] = useState<string>('');
-  const [startDate, setStartDate] = useState<string>('');
-  const [endDate, setEndDate] = useState<string>('');
-  const [appliedFilters, setAppliedFilters] = useState({ search: '', startDate: '', endDate: '' });
-  const [filterError, setFilterError] = useState<string | null>(null);
-
-  // New transaction modal
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState<Transaction | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [newTxRef, setNewTxRef] = useState(`TXN-${Date.now()}`);
-  const [newAccountId, setNewAccountId] = useState('ACC-88213');
-  const [newAmount, setNewAmount] = useState('1450.00');
-  const [newCategory, setNewCategory] = useState('electronics');
+  const [submitError, setSubmitError] = useState('');
+  const [result, setResult] = useState<Transaction | null>(null);
+  const [form, setForm] = useState({ transactionRef: makeRef(), accountId: '', amount: '', merchantCategory: '', transactionTime: nowLocalInput() });
 
-  const fetchTransactions = async () => {
+  const updateParams = useCallback((updates: Record<string, string | null>, resetPage = false) => {
+    const next = new URLSearchParams(params);
+    Object.entries(updates).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key));
+    if (resetPage) next.delete('page');
+    setParams(next, { replace: true });
+  }, [params, setParams]);
+
+  useEffect(() => setSearchInput(search), [search]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (searchInput.trim() !== search) updateParams({ search: searchInput.trim() || null }, true);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search, updateParams]);
+
+  const queryKey = useMemo(() => params.toString(), [params]);
+  const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setError('');
     try {
-      const data = await transactionApi.getTransactions({
-        riskTier: riskTier !== 'ALL' ? riskTier : undefined,
-        search: appliedFilters.search || undefined,
-        startDate: appliedFilters.startDate
-          ? new Date(`${appliedFilters.startDate}T00:00:00.000Z`).toISOString()
-          : undefined,
-        endDate: appliedFilters.endDate
-          ? new Date(`${appliedFilters.endDate}T23:59:59.999Z`).toISOString()
-          : undefined,
-        page,
-        size: pageSize,
-      });
+      const current = new URLSearchParams(queryKey);
+      const response = await transactionApi.getTransactions({
+        riskTier: current.get('riskTier') || undefined,
+        search: current.get('search') || undefined,
+        startDate: current.get('startDate') ? new Date(`${current.get('startDate')}T00:00:00`).toISOString() : undefined,
+        endDate: current.get('endDate') ? new Date(`${current.get('endDate')}T23:59:59.999`).toISOString() : undefined,
+        page: Math.max(0, Number(current.get('page') || 0) || 0),
+        size: [10, 15, 25, 50].includes(Number(current.get('size'))) ? Number(current.get('size')) : 15,
+      }, LONG_TIMEOUT);
+      setData(response);
+    } catch (cause: any) {
+      setError(cause?.response?.data?.message || 'The transaction service did not respond. Free-tier services can take a few minutes to wake up.');
+    } finally { setLoading(false); }
+  }, [queryKey]);
 
-      setTransactions(data.content);
-      setTotalElements(data.totalElements);
-      setTotalPages(data.totalPages || 1);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to load transactions.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    setRiskTier(riskTierParam);
-  }, [riskTierParam]);
-
-  useEffect(() => {
-    fetchTransactions();
-  }, [page, pageSize, riskTier, appliedFilters]);
-
-  const applyFilters = () => {
-    if (startDate && endDate && startDate > endDate) {
-      setFilterError('The end date must be on or after the start date.');
+  const applyDate = (key: 'startDate' | 'endDate', value: string) => {
+    const nextStart = key === 'startDate' ? value : startDate;
+    const nextEnd = key === 'endDate' ? value : endDate;
+    if (nextStart && nextEnd && nextStart > nextEnd) {
+      toast({ title: 'Date range is invalid', description: 'The end date must be on or after the start date.', variant: 'warning' });
       return;
     }
-    setFilterError(null);
-    setPage(0);
-    setAppliedFilters({ search: search.trim(), startDate, endDate });
+    updateParams({ [key]: value || null }, true);
   };
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    applyFilters();
+  const clearFilters = () => { setSearchInput(''); setParams({ size: String(pageSize) }); };
+  const openNewForm = () => {
+    setForm({ transactionRef: makeRef(), accountId: '', amount: '', merchantCategory: '', transactionTime: nowLocalInput() });
+    setResult(null); setSubmitError(''); setModalOpen(true);
   };
-
-  const handleTierFilter = (tier: string) => {
-    setRiskTier(tier);
-    setPage(0);
-    const nextSearchParams = new URLSearchParams(searchParams);
-    if (tier === 'ALL') {
-      nextSearchParams.delete('riskTier');
-    } else {
-      nextSearchParams.set('riskTier', tier);
-    }
-    setSearchParams(nextSearchParams);
-  };
-
-  const clearFilters = () => {
-    setRiskTier('ALL');
-    setSearch('');
-    setStartDate('');
-    setEndDate('');
-    setFilterError(null);
-    setPage(0);
-    setAppliedFilters({ search: '', startDate: '', endDate: '' });
-    setSearchParams({});
-  };
-
-  const handleCreateTransaction = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    setSubmitError(null);
-
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!form.accountId.trim() || !form.transactionRef.trim() || !Number.isFinite(Number(form.amount)) || Number(form.amount) <= 0) return;
+    setSubmitting(true); setSubmitError('');
     try {
-      const result = await transactionApi.submitTransaction({
-        transactionRef: newTxRef,
-        accountId: newAccountId,
-        amount: parseFloat(newAmount),
-        merchantCategory: newCategory,
-        transactionTime: new Date().toISOString(),
-        rawFeatures: { v1: -1.2, v2: 0.8, v3: -0.5 },
-      });
-
-      setModalOpen(false);
-      setNewTxRef(`TXN-${Date.now()}`);
-      navigate(`/transactions/${result.transactionId}`);
-    } catch (err: any) {
-      setSubmitError(err.response?.data?.message || 'Transaction submission failed.');
-    } finally {
-      setSubmitting(false);
-    }
+      const scored = await transactionApi.submitTransaction({
+        transactionRef: form.transactionRef.trim(), accountId: form.accountId.trim(), amount: Number(form.amount),
+        merchantCategory: form.merchantCategory || undefined, transactionTime: new Date(form.transactionTime).toISOString(),
+      }, LONG_TIMEOUT);
+      setResult(scored);
+      toast({ title: 'Transaction scored', description: `${scored.transactionRef} received a ${scored.riskTier} risk score.`, variant: 'success' });
+      void load();
+    } catch (cause: any) {
+      setSubmitError(cause?.response?.data?.message || 'Scoring is taking longer than expected or the service is unavailable. You can retry.');
+    } finally { setSubmitting(false); }
   };
 
-  return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Page Title & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-text">Transaction Feed</h1>
-          <p className="text-xs text-muted mt-1">
-            Real-time scored events with risk tiers, fraud probabilities, and explainability links
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => {
-              setNewTxRef(`TXN-${Date.now()}`);
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium bg-primary text-white rounded-lg hover:bg-primary/90 transition-colors shadow-sm"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Submit Transaction
-          </button>
-          <button
-            onClick={fetchTransactions}
-            className="p-2 text-muted hover:text-text bg-surface border border-border rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            title="Refresh transactions"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
+  return <div className="space-y-6 animate-fade-in">
+    <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-primary">Investigation workspace</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-text">Transactions</h1><p className="mt-1 text-sm text-muted">Search and review scored payment activity.</p></div>
+      <button onClick={openNewForm} className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary/90" data-tour="submit-transaction"><Plus className="h-4 w-4"/>Submit new transaction</button>
+    </header>
+
+    <section className="sticky top-3 z-20 space-y-3 rounded-xl border border-border bg-surface/95 p-4 shadow-sm backdrop-blur" data-tour="transaction-filters">
+      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Filter by risk tier">{['ALL','LOW','MEDIUM','HIGH'].map(tier => <button key={tier} onClick={() => updateParams({ riskTier: tier === 'ALL' ? null : tier }, true)} className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold ${riskTier === tier ? 'border-primary bg-primary text-white' : 'border-border bg-background text-muted hover:text-text'}`}>{tier === 'ALL' ? 'All tiers' : tier}</button>)}</div>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(180px,1fr)_auto_auto]">
+          <label className="relative"><span className="sr-only">Search transactions</span><Search className="absolute left-3 top-2.5 h-4 w-4 text-muted"/><input value={searchInput} onChange={e => setSearchInput(e.target.value)} placeholder="Search reference or account" className="w-full rounded-lg border border-border bg-background py-2 pl-9 pr-3 text-sm text-text outline-none focus:border-primary"/></label>
+          <label className="flex items-center gap-2 rounded-lg border border-border bg-background px-2 text-xs text-muted"><span>From</span><input aria-label="Start date" type="date" value={startDate} onChange={e => applyDate('startDate',e.target.value)} className="min-w-0 bg-transparent py-2 text-text"/></label>
+          <label className="flex items-center gap-2 rounded-lg border border-border bg-background px-2 text-xs text-muted"><span>To</span><input aria-label="End date" type="date" value={endDate} onChange={e => applyDate('endDate',e.target.value)} className="min-w-0 bg-transparent py-2 text-text"/></label>
         </div>
       </div>
+      <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted"><span>{data?.totalElements ?? 0} matching transactions</span><div className="flex items-center gap-3"><button onClick={clearFilters} className="inline-flex items-center gap-1 hover:text-text"><X className="h-3.5 w-3.5"/>Clear filters</button><button onClick={() => void load()} aria-label="Refresh transactions" className="rounded-md p-1.5 hover:bg-surface-muted hover:text-text"><RefreshCw className="h-4 w-4"/></button></div></div>
+    </section>
 
-      {/* Sticky Filter Bar */}
-      <div className="bg-surface rounded-xl p-4 border border-border shadow-sm space-y-3 sticky top-4 z-20">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          {/* Risk-Tier Multi-Select Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-            {['ALL', 'LOW', 'MEDIUM', 'HIGH'].map((tier) => (
-              <button
-                key={tier}
-                onClick={() => handleTierFilter(tier)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                  riskTier === tier
-                    ? 'bg-primary text-white shadow-sm font-semibold'
-                    : 'bg-background hover:bg-slate-100 dark:hover:bg-slate-800 text-muted border border-border'
-                }`}
-              >
-                {tier === 'ALL' ? 'All Tiers' : tier}
-              </button>
-            ))}
-          </div>
+    <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm" data-tour="transactions-table">
+      {error ? <ErrorState message={error} onRetry={() => void load()}/> : loading ? <TableSkeleton rows={7}/> : !data?.content.length ? <EmptyState title="No transactions found" description="Try another search or clear the active filters." actionLabel="Clear filters" onAction={clearFilters}/> : <div className="max-h-[68vh] overflow-auto"><table className="w-full min-w-[850px] border-collapse text-left text-sm"><thead className="sticky top-0 z-10 bg-surface-muted text-xs uppercase tracking-wide text-muted"><tr>{['Reference / account','Amount','Risk','Fraud probability','Transaction time',''].map((label,i)=><th key={`${label}-${i}`} className={`border-b border-border px-4 py-3 font-semibold ${i===1?'text-right':''}`}>{label}</th>)}</tr></thead><tbody className="divide-y divide-border">{data.content.map(tx=>{const probability=Math.max(0,Math.min(1,Number(tx.fraudProbability)||0));return <tr key={tx.transactionId} tabIndex={0} onClick={()=>setSelected(tx)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(tx);}}} className="cursor-pointer transition-colors hover:bg-surface-muted/60 focus:bg-surface-muted/60"><td className="px-4 py-3"><div className="font-mono font-semibold text-text">{tx.transactionRef}</div><div className="mt-0.5 text-xs text-muted">{tx.accountId}</div></td><td className="px-4 py-3 text-right font-mono font-semibold text-text">{currency.format(tx.amount)}</td><td className="px-4 py-3"><RiskBadge riskTier={tx.riskTier} size="sm"/></td><td className="px-4 py-3"><div className="flex items-center gap-2"><div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-muted"><div className={`h-full rounded-full ${probability<.3?'bg-emerald-500':probability<=.7?'bg-amber-500':'bg-red-500'}`} style={{width:`${probability*100}%`}}/></div><span className="w-10 font-mono text-xs text-muted">{(probability*100).toFixed(1)}%</span></div></td><td className="px-4 py-3 text-xs text-muted"><time dateTime={tx.transactionTime} title={new Date(tx.transactionTime).toLocaleString()}>{relativeDate(tx.transactionTime)}</time></td><td className="px-4 py-3 text-right text-muted"><ChevronRight className="ml-auto h-4 w-4"/></td></tr>})}</tbody></table></div>}
+      {!!data?.content.length && !loading && <footer className="flex flex-col gap-3 border-t border-border px-4 py-3 text-xs text-muted sm:flex-row sm:items-center sm:justify-between"><span>Page {page+1} of {Math.max(data.totalPages,1)} · {data.totalElements} total</span><div className="flex items-center gap-3"><label className="flex items-center gap-2">Rows<select value={pageSize} onChange={e=>updateParams({size:e.target.value},true)} className="rounded-md border border-border bg-background px-2 py-1.5 text-text"><option>10</option><option>15</option><option>25</option><option>50</option></select></label><button aria-label="Previous page" disabled={page===0} onClick={()=>updateParams({page:String(page-1)})} className="rounded-md border border-border p-1.5 disabled:opacity-40"><ChevronLeft className="h-4 w-4"/></button><button aria-label="Next page" disabled={page>=data.totalPages-1} onClick={()=>updateParams({page:String(page+1)})} className="rounded-md border border-border p-1.5 disabled:opacity-40"><ChevronRight className="h-4 w-4"/></button></div></footer>}
+    </section>
 
-          {/* Search Box */}
-          <form onSubmit={handleSearchSubmit} className="relative flex-1 max-w-sm">
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search reference or account ID..."
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-background border border-border rounded-lg text-text focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
-            />
-            <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-muted pointer-events-none" />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setAppliedFilters((current) => ({ ...current, search: '' }));
-                }}
-                className="absolute right-2.5 top-2 text-muted hover:text-text"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </form>
-        </div>
+    <Drawer open={!!selected} onClose={()=>setSelected(null)} side="right" size="md" title="Transaction overview" description="Quick review of this scored event." footer={selected&&<Link to={`/transactions/${selected.transactionId}`} onClick={()=>setSelected(null)} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white">Open full transaction<ArrowUpRight className="h-4 w-4"/></Link>}>
+      {selected&&<div className="space-y-5"><div className="flex items-start justify-between gap-4"><div><p className="font-mono text-lg font-bold text-text">{selected.transactionRef}</p><p className="mt-1 text-sm text-muted">Account {selected.accountId}</p></div><RiskBadge riskTier={selected.riskTier}/></div><div className="rounded-xl border border-border bg-background p-4"><p className="text-xs uppercase tracking-wide text-muted">Amount</p><p className="mt-1 text-2xl font-bold text-text">{currency.format(selected.amount)}</p></div><FraudGauge probability={Number(selected.fraudProbability)||0} riskTier={selected.riskTier}/><div className="flex items-center gap-2 text-sm text-muted"><Clock3 className="h-4 w-4"/><time dateTime={selected.transactionTime} title={new Date(selected.transactionTime).toLocaleString()}>{relativeDate(selected.transactionTime)} · {new Date(selected.transactionTime).toLocaleString()}</time></div><div><h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Top scoring factors</h3><ShapBarChart features={selected.shapTopFeatures||[]}/></div></div>}
+    </Drawer>
 
-        {/* Optional Date Range Row */}
-        <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-border text-xs text-muted">
-          <div className="flex items-center gap-2">
-            <label htmlFor="transaction-start-date">From:</label>
-            <input
-              id="transaction-start-date"
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="px-2 py-1 bg-background border border-border rounded text-text text-xs focus:outline-none"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <label htmlFor="transaction-end-date">To:</label>
-            <input
-              id="transaction-end-date"
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="px-2 py-1 bg-background border border-border rounded text-text text-xs focus:outline-none"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={applyFilters}
-            className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary/15 font-semibold transition-colors"
-          >
-            Apply filters
-          </button>
-          {(startDate || endDate || search || riskTier !== 'ALL') && (
-            <button
-              onClick={clearFilters}
-              className="text-xs text-primary hover:underline ml-auto font-medium"
-            >
-              Reset Filters
-            </button>
-          )}
-        </div>
-        {filterError && <p className="text-xs text-red-600 dark:text-red-400" role="alert">{filterError}</p>}
-      </div>
-
-      {/* Main Table Card */}
-      <div className="bg-surface rounded-xl border border-border shadow-sm overflow-hidden">
-        {error ? (
-          <ErrorState message={error} onRetry={fetchTransactions} />
-        ) : loading ? (
-          <TableSkeleton rows={8} />
-        ) : transactions.length === 0 ? (
-          <EmptyState
-            title="No transactions found"
-            description="No transactions match the current filter criteria."
-            actionLabel="Clear Filters"
-            onAction={clearFilters}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="border-b border-border bg-slate-50/75 dark:bg-slate-900/50 text-muted font-medium">
-                  <th className="py-3 px-4">Transaction Ref</th>
-                  <th className="py-3 px-4">Account ID</th>
-                  <th className="py-3 px-4 text-right">Amount</th>
-                  <th className="py-3 px-4">Risk Tier</th>
-                  <th className="py-3 px-4">Fraud Probability</th>
-                  <th className="py-3 px-4">Timestamp</th>
-                  <th className="py-3 px-4 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {transactions.map((tx) => {
-                  const prob = tx.fraudProbability || 0;
-                  const probPercent = Math.round(prob * 100);
-
-                  return (
-                    <tr
-                      key={tx.transactionId}
-                      onClick={() => navigate(`/transactions/${tx.transactionId}`)}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
-                    >
-                      <td className="py-3 px-4 font-mono font-medium text-text group-hover:text-primary transition-colors">
-                        {tx.transactionRef}
-                      </td>
-                      <td className="py-3 px-4 font-mono text-muted">
-                        {tx.accountId}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono font-semibold text-text">
-                        ${tx.amount.toFixed(2)}
-                      </td>
-                      <td className="py-3 px-4">
-                        <RiskBadge riskTier={tx.riskTier} size="sm" />
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2 max-w-[130px]">
-                          <div className="h-1.5 w-16 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${
-                                prob < 0.3 ? 'bg-emerald-500' : prob <= 0.7 ? 'bg-amber-500' : 'bg-red-500'
-                              }`}
-                              style={{ width: `${Math.min(100, probPercent)}%` }}
-                            />
-                          </div>
-                          <span className="font-mono text-[11px] text-muted">{probPercent}%</span>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-muted text-[11px]">
-                        {new Date(tx.transactionTime).toLocaleString([], {
-                          month: 'short',
-                          day: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <ChevronRight className="w-4 h-4 text-muted group-hover:text-text group-hover:translate-x-0.5 transition-all inline" />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* Pagination Footer */}
-        {!loading && transactions.length > 0 && (
-          <div className="p-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
-            <div>
-              Showing <span className="font-mono font-medium text-text">{page * pageSize + 1}</span> to{' '}
-              <span className="font-mono font-medium text-text">
-                {Math.min((page + 1) * pageSize, totalElements)}
-              </span>{' '}
-              of <span className="font-mono font-medium text-text">{totalElements}</span> transactions
-            </div>
-
-            <div className="flex items-center gap-3">
-              <div className="flex items-center gap-1.5">
-                <span>Rows:</span>
-                <select
-                  value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value));
-                    setPage(0);
-                  }}
-                  className="bg-background border border-border rounded px-2 py-1 text-xs text-text focus:outline-none"
-                >
-                  <option value={10}>10</option>
-                  <option value={15}>15</option>
-                  <option value={25}>25</option>
-                  <option value={50}>50</option>
-                </select>
-              </div>
-
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setPage((p) => Math.max(0, p - 1))}
-                  disabled={page === 0}
-                  className="p-1.5 rounded border border-border bg-surface text-muted hover:text-text disabled:opacity-40"
-                  aria-label="Previous page"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <span className="px-2 font-mono">
-                  {page + 1} / {totalPages}
-                </span>
-                <button
-                  onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-                  disabled={page >= totalPages - 1}
-                  className="p-1.5 rounded border border-border bg-surface text-muted hover:text-text disabled:opacity-40"
-                  aria-label="Next page"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Submit Transaction Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-          <div className="bg-surface border border-border rounded-xl max-w-md w-full p-6 shadow-xl relative animate-scale-in">
-            <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
-              <h3 className="text-base font-bold text-text">Submit Transaction for Scoring</h3>
-              <button
-                onClick={() => setModalOpen(false)}
-                className="text-muted hover:text-text p-1 rounded-lg"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {submitError && (
-              <div className="mb-4 p-2.5 rounded-lg bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs">
-                {submitError}
-              </div>
-            )}
-
-            <form onSubmit={handleCreateTransaction} className="space-y-3.5 text-xs">
-              <div>
-                <label className="block font-medium text-text mb-1">Transaction Ref</label>
-                <input
-                  type="text"
-                  value={newTxRef}
-                  onChange={(e) => setNewTxRef(e.target.value)}
-                  required
-                  className="w-full px-3 py-1.5 bg-background border border-border rounded-lg font-mono text-text focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-text mb-1">Account ID</label>
-                <input
-                  type="text"
-                  value={newAccountId}
-                  onChange={(e) => setNewAccountId(e.target.value)}
-                  required
-                  className="w-full px-3 py-1.5 bg-background border border-border rounded-lg font-mono text-text focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-text mb-1">Amount ($)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  value={newAmount}
-                  onChange={(e) => setNewAmount(e.target.value)}
-                  required
-                  className="w-full px-3 py-1.5 bg-background border border-border rounded-lg font-mono text-text focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-medium text-text mb-1">Merchant Category</label>
-                <select
-                  value={newCategory}
-                  onChange={(e) => setNewCategory(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-background border border-border rounded-lg text-text focus:outline-none"
-                >
-                  <option value="electronics">Electronics (High Velocity)</option>
-                  <option value="luxury">Luxury Goods</option>
-                  <option value="travel">Travel & Airlines</option>
-                  <option value="grocery">Grocery</option>
-                  <option value="dining">Dining & Restaurants</option>
-                </select>
-              </div>
-
-              <div className="pt-3 border-t border-border flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-3.5 py-1.5 rounded-lg border border-border text-muted hover:text-text font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-4 py-1.5 rounded-lg bg-primary text-white font-medium hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {submitting ? 'Scoring...' : 'Score Now'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    <Modal open={modalOpen} onClose={()=>!submitting&&setModalOpen(false)} size="lg" title={result?'Transaction scored':'Submit new transaction'} description={result?'The service returned this risk assessment.':'Send a transaction to the live scoring service.'} closeOnBackdrop={!submitting} closeOnEscape={!submitting}>
+      {result ? <div className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background p-3"><div><p className="font-mono font-semibold text-text">{result.transactionRef}</p><p className="text-xs text-muted">{result.accountId} · {currency.format(result.amount)}</p></div><RiskBadge riskTier={result.riskTier}/></div><div data-tour="submit-result-gauge"><FraudGauge probability={Number(result.fraudProbability)||0} riskTier={result.riskTier}/></div><div data-tour="submit-result-shap"><h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Model explanation</h3><ShapBarChart features={result.shapTopFeatures||[]}/></div><div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4"><button onClick={()=>{setModalOpen(false);setResult(null);}} className="rounded-lg border border-border px-4 py-2 text-sm text-text">Close</button><Link to={`/transactions/${result.transactionId}`} onClick={()=>setModalOpen(false)} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white">View details</Link></div></div> : <form onSubmit={submit} className="space-y-4">
+        <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted"><div className="flex items-center gap-2 font-semibold text-text"><AlertCircle className="h-4 w-4 text-primary"/>Scoring can take a few minutes</div><p className="mt-1">The free-tier API may need time to wake up. Keep this window open while the request runs.</p></div>
+        {submitError&&<div role="alert" className="rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-sm text-red-600">{submitError}</div>}
+        <div className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium text-text">Transaction reference<input required value={form.transactionRef} onChange={e=>setForm({...form,transactionRef:e.target.value})} className="mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono"/></label><label className="text-xs font-medium text-text">Account ID<input required value={form.accountId} onChange={e=>setForm({...form,accountId:e.target.value})} placeholder="Enter account ID" className="mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"/></label><label className="text-xs font-medium text-text">Amount<input required type="number" min="0.01" step="0.01" value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})} placeholder="0.00" className="mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"/></label><label className="text-xs font-medium text-text">Merchant category<select value={form.merchantCategory} onChange={e=>setForm({...form,merchantCategory:e.target.value})} className="mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"><option value="">Choose category (optional)</option>{['grocery','dining','travel','electronics','fuel','healthcare','fashion','other'].map(value=><option key={value} value={value}>{value[0].toUpperCase()+value.slice(1)}</option>)}</select></label><label className="text-xs font-medium text-text sm:col-span-2">Transaction time<input required type="datetime-local" value={form.transactionTime} onChange={e=>setForm({...form,transactionTime:e.target.value})} className="mt-1.5 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"/><span className="mt-1 block font-normal text-muted">Submitted as an ISO UTC timestamp.</span></label></div>
+        <div className="flex justify-end gap-2 border-t border-border pt-4"><button type="button" disabled={submitting} onClick={()=>setModalOpen(false)} className="rounded-lg border border-border px-4 py-2 text-sm text-text disabled:opacity-50">Cancel</button><button type="submit" disabled={submitting} className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{submitting?'Waiting for scoring service…':'Score transaction'}</button></div>
+      </form>}
+    </Modal>
+  </div>;
 };
