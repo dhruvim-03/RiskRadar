@@ -2,60 +2,175 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+.light {
+  color-scheme: light;
+
+  /* Core Light Theme Surfaces & Typography (Slate/Navy base + Indigo accent) */
   --background: #F4F6FA;
   --surface: #FFFFFF;
-  --primary: #3D6AF5;
-  --text: #17233D;
-  --muted: #77839A;
-  --border: #E5EAF2;
-  --risk-low: #16A34A;
-  --risk-medium: #D97706;
-  --risk-high: #DC2626;
+  --surface-elevated: #FFFFFF;
+  --surface-muted: #EDF1F8;
+
+  --primary: #4338CA;
+  --primary-hover: #3730A3;
+  --primary-foreground: #FFFFFF;
+  --primary-subtle: rgba(67, 56, 202, 0.1);
+
+  --accent: #4F46E5;
+  --accent-hover: #4338CA;
+  --accent-foreground: #FFFFFF;
+  --accent-subtle: rgba(79, 70, 229, 0.1);
+
+  --text: #0F172A;
+  --text-secondary: #334155;
+  --muted: #64748B;
+
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --ring: rgba(79, 70, 229, 0.35);
+
+  /* Semantic Risk Tiers */
+  --risk-low: #15803D;
+  --risk-low-bg: rgba(22, 163, 74, 0.1);
+  --risk-low-border: rgba(22, 163, 74, 0.28);
+
+  --risk-medium: #B45309;
+  --risk-medium-bg: rgba(217, 119, 6, 0.11);
+  --risk-medium-border: rgba(217, 119, 6, 0.3);
+
+  --risk-high: #C2410C;
+  --risk-high-bg: rgba(234, 88, 12, 0.11);
+  --risk-high-border: rgba(234, 88, 12, 0.3);
+
+  --risk-critical: #B91C1C;
+  --risk-critical-bg: rgba(220, 38, 38, 0.11);
+  --risk-critical-border: rgba(220, 38, 38, 0.32);
 }
 
 .dark {
-  --background: #0D1423;
-  --surface: #141E30;
-  --primary: #6D8CFF;
-  --text: #E8EDF7;
-  --muted: #9AA8BF;
-  --border: #27354B;
-  --risk-low: #22C55E;
-  --risk-medium: #F59E0B;
-  --risk-high: #EF4444;
+  color-scheme: dark;
+
+  /* Core Dark Theme Surfaces & Typography (Deep Navy/Slate base + Indigo accent) */
+  --background: #09101F;
+  --surface: #101A30;
+  --surface-elevated: #16223D;
+  --surface-muted: #1B2947;
+
+  --primary: #6366F1;
+  --primary-hover: #818CF8;
+  --primary-foreground: #FFFFFF;
+  --primary-subtle: rgba(99, 102, 241, 0.18);
+
+  --accent: #818CF8;
+  --accent-hover: #A5B4FC;
+  --accent-foreground: #09101F;
+  --accent-subtle: rgba(129, 140, 248, 0.16);
+
+  --text: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --muted: #94A3B8;
+
+  --border: #233252;
+  --border-strong: #33466E;
+  --ring: rgba(129, 140, 248, 0.42);
+
+  /* Semantic Risk Tiers (dark-calibrated for contrast) */
+  --risk-low: #4ADE80;
+  --risk-low-bg: rgba(34, 197, 94, 0.14);
+  --risk-low-border: rgba(74, 222, 128, 0.3);
+
+  --risk-medium: #FBBF24;
+  --risk-medium-bg: rgba(245, 158, 11, 0.14);
+  --risk-medium-border: rgba(251, 191, 36, 0.3);
+
+  --risk-high: #FB923C;
+  --risk-high-bg: rgba(249, 115, 22, 0.15);
+  --risk-high-border: rgba(251, 146, 60, 0.32);
+
+  --risk-critical: #F87171;
+  --risk-critical-bg: rgba(239, 68, 68, 0.16);
+  --risk-critical-border: rgba(248, 113, 113, 0.34);
 }
 
-body {
-  margin: 0;
-  background-color: var(--background);
-  color: var(--text);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+@layer base {
+  body {
+    margin: 0;
+    background-color: var(--background);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 24%, transparent);
+    color: var(--text);
+  }
 }
 
-button, a, input, select { -webkit-tap-highlight-color: transparent; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--primary) 42%, transparent);
-  outline-offset: 2px;
-}
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 
-::selection {
-  background: color-mix(in srgb, var(--primary) 22%, transparent);
-  color: var(--text);
+  .font-mono-numeric {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hover-lift {
+    transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .hover-lift:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -4px rgba(16, 26, 48, 0.1), 0 4px 8px -2px rgba(16, 26, 48, 0.05);
+  }
+
+  .dark .hover-lift:hover {
+    box-shadow: 0 12px 28px -4px rgba(0, 0, 0, 0.35), 0 4px 10px -2px rgba(0, 0, 0, 0.2);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+  .hover-lift:hover,
+  .metric-card:hover {
+    transform: none !important;
+  }
 }
 
+/* Existing layout styles preserved for backward compatibility */
 .app-canvas {
   background:
     radial-gradient(ellipse at 95% 0%, rgba(94, 125, 255, 0.07), transparent 28rem),
@@ -85,6 +200,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   position: relative;
   overflow: hidden;
 }
+
 .metric-card::before {
   content: '';
   position: absolute;
@@ -93,21 +209,31 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: linear-gradient(180deg, var(--primary), color-mix(in srgb, var(--primary) 20%, transparent));
   opacity: 0.6;
 }
-.metric-card:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(20, 37, 71, 0.075); }
-.dark .metric-card:hover { box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2); }
+
+.metric-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(20, 37, 71, 0.075);
+}
+
+.dark .metric-card:hover {
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
+}
 
 /* Custom scrollbar for modern fintech dashboard */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
 ::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
 }

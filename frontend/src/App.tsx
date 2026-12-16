@@ -11,6 +11,9 @@ const Transactions = lazy(() => import('./pages/Transactions').then((module) => 
 const TransactionDetail = lazy(() => import('./pages/TransactionDetail').then((module) => ({ default: module.TransactionDetail })));
 const Drift = lazy(() => import('./pages/Drift').then((module) => ({ default: module.Drift })));
 const Admin = lazy(() => import('./pages/Admin').then((module) => ({ default: module.Admin })));
+const DesignPreview = lazy(() =>
+  import('./pages/DesignPreview').then((module) => ({ default: module.DesignPreview }))
+);
 
 const AppLayout: React.FC = () => {
   return (
@@ -63,6 +66,11 @@ export const App: React.FC = () => {
             }
           />
         </Route>
+
+        {/* Dev-only Design System Preview */}
+        {import.meta.env.DEV && (
+          <Route path="/design-preview" element={<DesignPreview />} />
+        )}
 
         {/* Catch-all fallback */}
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
