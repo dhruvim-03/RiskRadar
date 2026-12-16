@@ -37,7 +37,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
            "WHERE (:riskTier IS NULL OR fs.riskTier = :riskTier) " +
            "AND (:startDate IS NULL OR t.transactionTime >= :startDate) " +
            "AND (:endDate IS NULL OR t.transactionTime <= :endDate) " +
-           "AND (:search IS NULL OR LOWER(t.transactionRef) LIKE LOWER(CONCAT('%', :search, '%')) OR LOWER(t.accountId) LIKE LOWER(CONCAT('%', :search, '%')))")
+                     "AND (:search IS NULL OR LOWER(t.transactionRef) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')) OR LOWER(t.accountId) LIKE LOWER(CONCAT('%', CAST(:search AS string), '%')))")
     Page<Transaction> findFilteredTransactions(
             @Param("riskTier") String riskTier,
             @Param("startDate") Instant startDate,
