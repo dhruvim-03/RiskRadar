@@ -51,6 +51,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    try {
+      if (user?.username) {
+        sessionStorage.removeItem(`riskradar-assistant-chat-${user.username}`);
+        sessionStorage.removeItem(`riskradar-assistant-opened-${user.username}`);
+      }
+    } catch { /* Session storage may be unavailable in restricted browsing modes. */ }
     setUser(null);
     setToken(null);
     localStorage.removeItem('token');

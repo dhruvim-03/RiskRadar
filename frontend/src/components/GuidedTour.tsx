@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 interface TourStep {
   target: string;
@@ -13,7 +14,7 @@ interface TourContextValue {
 }
 
 const TourContext = createContext<TourContextValue | undefined>(undefined);
-const SEEN_KEY = 'riskradar-guided-tour-seen';
+const SEEN_KEY_PREFIX = 'riskradar-guided-tour-seen:';
 
 const stepsForRoute = (pathname: string): TourStep[] => {
   if (pathname.startsWith('/transactions/') && pathname !== '/transactions') return [
@@ -50,25 +51,60 @@ const stepsForRoute = (pathname: string): TourStep[] => {
 
 export const GuidedTourProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const location = useLocation();
+  const { user } = useAuth();
+  const username = user?.username;
   const [active, setActive] = useState(false);
   const [steps, setSteps] = useState<TourStep[]>([]);
   const [stepIndex, setStepIndex] = useState(0);
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
+  const previousUsername = React.useRef(username);
+  const autoStartedForUser = React.useRef<string | null>(null);
+  const pendingAutoTimer = React.useRef<number | null>(null);
 
   const startTour = useCallback(() => {
+    if (pendingAutoTimer.current !== null) {
+      window.clearTimeout(pendingAutoTimer.current);
+      pendingAutoTimer.current = null;
+    }
+    if (username) {
+      try { localStorage.setItem(`${SEEN_KEY_PREFIX}${username}`, 'true'); }
+      catch { /* The tour remains usable when browser storage is unavailable. */ }
+    }
     setSteps(stepsForRoute(location.pathname));
     setStepIndex(0);
     setActive(true);
-  }, [location.pathname]);
+  }, [location.pathname, username]);
 
   useEffect(() => {
-    if (localStorage.getItem(SEEN_KEY)) return;
-    const timer = window.setTimeout(startTour, 900);
-    return () => window.clearTimeout(timer);
-  }, [startTour]);
+    if (previousUsername.current !== username) {
+      setActive(false);
+      setTargetRect(null);
+      previousUsername.current = username;
+    }
+    if (!username || autoStartedForUser.current === username) return;
+
+    const seenKey = `${SEEN_KEY_PREFIX}${username}`;
+    try {
+      if (localStorage.getItem(seenKey)) return;
+    } catch { /* Continue with an in-memory once-per-user guard. */ }
+
+    pendingAutoTimer.current = window.setTimeout(() => {
+      pendingAutoTimer.current = null;
+      if (previousUsername.current !== username) return;
+      autoStartedForUser.current = username;
+      try { localStorage.setItem(seenKey, 'true'); }
+      catch { /* The tour can still run when browser storage is unavailable. */ }
+      startTour();
+    }, 900);
+    return () => {
+      if (pendingAutoTimer.current !== null) {
+        window.clearTimeout(pendingAutoTimer.current);
+        pendingAutoTimer.current = null;
+      }
+    };
+  }, [startTour, username]);
 
   const finish = useCallback(() => {
-    localStorage.setItem(SEEN_KEY, 'true');
     setActive(false);
     setTargetRect(null);
   }, []);
