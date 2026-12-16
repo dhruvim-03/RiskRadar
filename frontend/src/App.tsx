@@ -7,6 +7,19 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AssistantLauncher } from './components/AssistantLauncher';
 import { GuidedTourProvider, useGuidedTour } from './components/GuidedTour';
 import { AssistantPageContextProvider } from './context/AssistantPageContext';
+import { CardSkeleton } from './components/LoadingSkeleton';
+
+const RouteLoading: React.FC = () => (
+  <div className="min-h-screen bg-background p-4 sm:p-7" role="status" aria-label="Loading page">
+    <span className="sr-only">Loading RiskRadar page</span>
+    <div className="mx-auto max-w-6xl space-y-5">
+      <div className="h-8 w-48 animate-pulse rounded-lg bg-surface-muted" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }, (_, index) => <CardSkeleton key={index} />)}
+      </div>
+    </div>
+  </div>
+);
 
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
 const Register = lazy(() => import('./pages/Register').then((module) => ({ default: module.Register })));
@@ -48,6 +61,17 @@ const AppLayoutContent: React.FC = () => {
         <TopBar onOpenMobileMenu={() => setMobileOpen(true)} />
         <main className="flex-1 min-w-0 p-4 sm:p-7 xl:p-9 max-w-[1720px] mx-auto w-full">
           <Outlet />
+          <footer className="mt-10 border-t border-border pt-5 text-xs text-muted" aria-labelledby="about-riskradar">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 id="about-riskradar" className="font-semibold text-text">About RiskRadar</h2>
+                <p className="mt-1">Spring Boot · FastAPI · XGBoost · React · TypeScript · PostgreSQL</p>
+              </div>
+              <a href="https://github.com/dhruvim-03/RiskRadar" target="_blank" rel="noreferrer" className="inline-flex w-fit items-center gap-1 rounded text-primary underline underline-offset-2 hover:text-primary-hover">
+                Project on GitHub <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </footer>
         </main>
       </div>
       <AssistantLauncher onStartTour={startTour} />
@@ -65,7 +89,7 @@ export const App: React.FC = () => {
   const { isAuthenticated } = useAuth();
 
   return (
-    <Suspense fallback={<div className="min-h-screen grid place-items-center text-sm text-muted" role="status">Loading RiskRadar…</div>}>
+    <Suspense fallback={<RouteLoading />}>
       <Routes>
         {/* Public Auth Routes */}
         <Route

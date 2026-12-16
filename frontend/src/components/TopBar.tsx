@@ -110,10 +110,10 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
     };
   }, [pollHealth]);
 
-  // Global keyboard shortcut (Ctrl+K / Cmd+K) for search
+  // Ctrl/Cmd+K opens the assistant; use Ctrl/Cmd+Shift+F for global search.
   useEffect(() => {
     const handleGlobalKey = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         setMobileSearchOpen(true);
         setTimeout(() => searchInputRef.current?.focus(), 0);

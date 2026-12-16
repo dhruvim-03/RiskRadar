@@ -51,7 +51,7 @@ Compose binds the frontend to `127.0.0.1` by default. For a public resume demo, 
 
 ## Local development without Docker
 
-The `local` Spring profile uses an in-memory H2 database and seeds disposable demo accounts (`analyst1` and `admin1`, password `StrongPass123!`). This profile is for local development only.
+The `local` Spring profile uses an in-memory H2 database and seeds disposable demo accounts for local development only. Do not reuse seeded local credentials in a deployed environment.
 
 1. Start the ML service in one terminal:
 

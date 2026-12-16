@@ -10,7 +10,7 @@
 
 ![Java](https://img.shields.io/badge/Java-17-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)
 ![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.x-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)
-![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=for-the-badge&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-ML_Service-009688?style=for-the-badge&logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Vite-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
@@ -48,6 +48,17 @@ It is built as three cooperating services plus a database:
 
 > **In one sentence:** RiskRadar combines a transaction scoring pipeline with explainability, drift tracking, and model lifecycle tooling.
 
+### Live URLs
+
+This repository does not contain provisioned production URLs. Set these links after deployment:
+
+- Frontend (Vercel): **Not deployed**
+- Spring Boot API (Render): **Not deployed**
+- FastAPI ML service (Render): **Not deployed**
+- Database: Supabase managed PostgreSQL; no public application URL
+
+See [the deployment guide](docs/DEPLOYMENT.md). Free services may sleep or pause; the first load can take **2–3 minutes**.
+
 ---
 
 ## 💡 Why RiskRadar?
@@ -71,6 +82,7 @@ Manual fraud review doesn't scale, and naive ML fraud models **silently fail in 
 - 🧠 **Per-transaction explanations** — SHAP top-contributor bar chart (red pushes toward fraud, green toward legitimate)
 - 📊 **Dashboard** — total volume, flagged rate, average fraud probability, active model version, score distribution
 - 📉 **Drift monitoring** — PSI over time per feature, with a visible 0.2 breach threshold line
+- 🤖 **RiskRadar Assistant** — contextual help for dashboard workflows, risk tiers, model metrics, and SHAP explanations
 
 ### 🛠️ For Admins
 
@@ -82,7 +94,7 @@ Everything an analyst can do, plus:
 ### 🎨 Product Polish
 
 - 🌗 Light / dark mode with a persistent toggle
-- 📱 Responsive down to 375px (sidebar collapses to a hamburger top bar)
+- 📱 Responsive down to 360px (sidebar collapses to a hamburger top bar)
 - ♿ Accessible: keyboard navigation, chart `aria-label`s, WCAG-AA contrast, risk tier always shown as text plus color
 - 💀 Skeleton loaders, retry-capable error states, and actionable empty states on every page
 
@@ -90,7 +102,7 @@ Everything an analyst can do, plus:
 
 ## 🏗️ System Architecture
 
-The React app never talks to the ML service directly. Spring Boot is the only public entry point and the only caller of the internal ML microservice.
+The browser talks only to the Spring Boot API. For the documented hosted topology, traffic flows Vercel → Render Spring Boot API → Render FastAPI ML service, and Spring Boot connects to Supabase PostgreSQL.
 
 ```mermaid
 %%{init: {'theme':'dark','themeVariables':{'primaryColor':'#1E293B','primaryTextColor':'#E2E8F0','primaryBorderColor':'#3B82F6','lineColor':'#94A3B8','fontFamily':'Inter, sans-serif'}}}%%
@@ -113,14 +125,14 @@ flowchart TB
         BE4 -.protects.-> BE1
     end
 
-    subgraph ML["🐍 ML SERVICE — FastAPI · INTERNAL ONLY"]
+    subgraph ML["🐍 ML SERVICE — FastAPI · SERVER-TO-SERVER"]
         direction TB
         ML1["/score · /train · /model/info"]
         ML2["XGBoost model + SHAP TreeExplainer<br/>(loaded in memory at startup)"]
         ML1 --> ML2
     end
 
-    DB[("🐘 PostgreSQL 15<br/>users · transactions · fraud_scores<br/>drift_metrics · model_versions")]
+    DB[("🐘 Supabase PostgreSQL<br/>users · transactions · fraud_scores<br/>drift_metrics · model_versions")]
     ART[["📦 Model Artifacts<br/>ml-service/models/v{n}/"]]
 
     U ==>|"HTTPS"| FE
@@ -146,7 +158,7 @@ flowchart TB
 |---|---|
 | **Single source of truth** | Only Spring Boot reads/writes PostgreSQL. |
 | **ML is pure computation** | The Python service is stateless per request and never touches the database. |
-| **Network isolation** | Port `8000` is never exposed publicly; a shared internal API key header adds defense in depth. |
+| **ML service access** | Docker Compose keeps port `8000` private locally. In the documented split Render deployment, FastAPI has a public service URL and protects scoring/admin routes with the shared internal API key. |
 | **One translation point** | The `MlClient` DTO layer converts Python `snake_case` to Java/JSON `camelCase`; the frontend never sees `snake_case`. |
 | **Feature parity** | `feature_engineering.py` is shared by training and live scoring to prevent train/serve skew. |
 
@@ -305,11 +317,11 @@ All endpoints use **camelCase JSON**. Protected endpoints require `Authorization
 
 **Request**
 ```json
-{ "username": "analyst1", "password": "StrongPass123!", "role": "ANALYST" }
+{ "username": "YOUR_USERNAME", "password": "YOUR_PASSWORD", "role": "ANALYST" }
 ```
 **Response `201`**
 ```json
-{ "id": 1, "username": "analyst1", "role": "ANALYST" }
+{ "id": 1, "username": "YOUR_USERNAME", "role": "ANALYST" }
 ```
 **Errors:** `400` validation · `409` username taken
 </details>
@@ -319,7 +331,7 @@ All endpoints use **camelCase JSON**. Protected endpoints require `Authorization
 
 **Request**
 ```json
-{ "username": "analyst1", "password": "StrongPass123!" }
+{ "username": "YOUR_USERNAME", "password": "YOUR_PASSWORD" }
 ```
 **Response `200`**
 ```json
@@ -551,40 +563,12 @@ riskradar/
 
 ## 🔐 Environment Variables
 
-All secrets live in a gitignored `.env` file. `.env.example` documents every variable with a placeholder — **never commit real values**.
+Set values in your ignored `.env` file or hosting provider settings. Do not place server secrets in frontend code or Vite variables. Variable names only:
 
-### Backend
-
-| Variable | Description |
-|---|---|
-| `DB_URL` | JDBC URL of PostgreSQL |
-| `DB_USERNAME` | Database user |
-| `DB_PASSWORD` | Database password |
-| `JWT_SECRET` | Secret used to sign JWTs |
-| `JWT_EXPIRATION_MS` | Token lifetime in milliseconds |
-| `ML_SERVICE_BASE_URL` | e.g. `http://ml-service:8000` |
-| `ML_SERVICE_INTERNAL_KEY` | Shared secret sent to the ML service |
-| `SERVER_PORT` | Default `8080` |
-| `CORS_ALLOWED_ORIGINS` | e.g. `http://localhost:5173` |
-
-### ML Service
-
-| Variable | Description |
-|---|---|
-| `MODEL_DIR` | Model artifact directory (default: `ml-service/models`, relative to the service source) |
-| `ACTIVE_MODEL_VERSION` | Version to load at startup |
-| `PORT` | Default `8000` |
-| `INTERNAL_API_KEY` | Must match the backend's `ML_SERVICE_INTERNAL_KEY` |
-
-### Frontend
-
-| Variable | Description |
-|---|---|
-| `VITE_API_BASE_URL` | e.g. `http://localhost:8080/api` |
-
-### Database (Docker Compose)
-
-`POSTGRES_DB` · `POSTGRES_USER` · `POSTGRES_PASSWORD`
+- **Spring Boot:** `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`, `JWT_EXPIRATION_MS`, `ML_SERVICE_BASE_URL`, `ML_SERVICE_INTERNAL_KEY`, `ML_SERVICE_TIMEOUT`, `SERVER_PORT`, `SPRING_PROFILES_ACTIVE`, `CORS_ALLOWED_ORIGINS`, `BOOTSTRAP_ADMIN_USERNAME`, `BOOTSTRAP_ADMIN_PASSWORD`, `DEMO_ANALYST_ENABLED`, `DEMO_ANALYST_USERNAME`, `DEMO_ANALYST_PASSWORD`, `ASSISTANT_API_KEY`, `ASSISTANT_MODEL`, `ASSISTANT_PROVIDER`
+- **FastAPI:** `MODEL_DIR`, `ACTIVE_MODEL_VERSION`, `PORT`, `INTERNAL_API_KEY`
+- **Frontend:** `VITE_API_BASE_URL`, `VITE_API_TIMEOUT_MS`
+- **Docker Compose / PostgreSQL:** `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
 
 ---
 
@@ -692,7 +676,7 @@ cd frontend && npm test
 **Dhruvi**
 Third-year B.Tech CSE (AI) · Full-stack MERN developer
 
-[![GitHub](https://img.shields.io/badge/GitHub-<your--username>-181717?style=for-the-badge&logo=github)](https://github.com/<your-username>)
+[![GitHub](https://img.shields.io/badge/GitHub-<your--username>-181717?style=for-the-badge&logo=github)](https://github.com/dhruvim-03/RiskRadar)
 [![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-0A66C2?style=for-the-badge&logo=linkedin)](https://linkedin.com/in/<your-handle>)
 
 ---

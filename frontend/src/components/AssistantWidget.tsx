@@ -57,6 +57,7 @@ export const AssistantWidget: React.FC<AssistantWidgetProps> = ({ onClose, onSta
   const [copied, setCopied] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
 
   const apiContext = useMemo(() => ({
     route: `${location.pathname}${location.search}`.slice(0, 200),
@@ -75,6 +76,28 @@ export const AssistantWidget: React.FC<AssistantWidgetProps> = ({ onClose, onSta
   }, [messages, busy]);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
+
+  const handlePanelKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    );
+    if (!focusable?.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   const sendRequest = async (message: string, history: AssistantHistoryMessage[]) => {
     const response = await assistantApi.chat({ message: message.slice(0, 1500), history: history.slice(-10), context: apiContext });
@@ -154,8 +177,8 @@ export const AssistantWidget: React.FC<AssistantWidgetProps> = ({ onClose, onSta
     if (event.key === 'Escape') onClose();
   };
 
-  return <section aria-label="RiskRadar Assistant chat" className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-surface text-text sm:inset-auto sm:bottom-6 sm:right-6 sm:h-[min(560px,calc(100dvh-3rem))] sm:w-[380px] sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl" data-tour="assistant-panel">
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3.5"><div className="flex min-w-0 items-center gap-3"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Bot className="h-5 w-5"/></div><div className="min-w-0"><h2 className="truncate text-sm font-bold">RiskRadar Assistant</h2><p className="text-[11px] text-muted">Risk analytics guide · Ctrl/⌘ K</p></div></div><div className="flex items-center gap-1"><button onClick={onStartTour} aria-label="Start guided tour" title="Start guided tour" className="rounded-lg p-2 text-muted hover:bg-surface-muted hover:text-text"><Compass className="h-4 w-4"/></button><button onClick={clear} aria-label="Clear chat" title="Clear chat" className="rounded-lg p-2 text-muted hover:bg-surface-muted hover:text-text"><Trash2 className="h-4 w-4"/></button><button onClick={onClose} aria-label="Close assistant" className="rounded-lg p-2 text-muted hover:bg-surface-muted hover:text-text"><X className="h-4 w-4"/></button></div></header>
+  return <section ref={panelRef} role="dialog" aria-modal="true" aria-labelledby="assistant-title" onKeyDown={handlePanelKeyDown} className="fixed inset-0 z-[80] flex flex-col overflow-hidden bg-surface text-text sm:inset-auto sm:bottom-6 sm:right-6 sm:h-[min(560px,calc(100dvh-3rem))] sm:w-[380px] sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl" data-tour="assistant-panel">
+    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3.5"><div className="flex min-w-0 items-center gap-3"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Bot className="h-5 w-5"/></div><div className="min-w-0"><h2 id="assistant-title" className="truncate text-sm font-bold">RiskRadar Assistant</h2><p className="text-[11px] text-muted">Risk analytics guide · Ctrl/⌘ K</p></div></div><div className="flex items-center gap-1"><button onClick={onStartTour} aria-label="Start guided tour" title="Start guided tour" className="rounded-lg p-2 text-muted hover:bg-surface-muted hover:text-text"><Compass className="h-4 w-4"/></button><button onClick={clear} aria-label="Clear chat" title="Clear chat" className="rounded-lg p-2 text-muted hover:bg-surface-muted hover:text-text"><Trash2 className="h-4 w-4"/></button><button onClick={onClose} aria-label="Close assistant" className="rounded-lg p-2 text-muted hover:bg-surface-muted hover:text-text"><X className="h-4 w-4"/></button></div></header>
 
     <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
       {messages.length===0&&<div className="space-y-4"><div className="rounded-2xl rounded-tl-sm border border-border bg-background p-3.5 text-sm leading-relaxed"><p className="font-semibold text-text">Hi{user?.username?`, ${user.username}`:''} — I can help you use RiskRadar.</p><p className="mt-1 text-xs text-muted">Ask about fraud scores, SHAP explanations, drift, model metrics, or a page workflow.</p></div><div className="flex flex-wrap gap-2">{actionLabels.map(label=><button key={label} disabled={busy} onClick={()=>void sendNewMessage(label==='Explain this page'?explainPagePrompt():label)} className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-left text-[11px] font-medium text-primary transition hover:bg-primary/10 disabled:opacity-50">{label}</button>)}</div></div>}

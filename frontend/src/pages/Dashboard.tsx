@@ -20,23 +20,7 @@ import {
   Timer,
   TrendingUp,
 } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Legend,
-  Line,
-  LineChart,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Line, LineChart } from 'recharts';
 import { dashboardApi } from '../api/dashboardApi';
 import { driftApi } from '../api/driftApi';
 import { transactionApi, TransactionFilterParams } from '../api/transactionApi';
@@ -45,6 +29,7 @@ import { RiskBadge } from '../components/RiskBadge';
 import { Tooltip } from '../components/ui';
 import { DashboardSummary, DriftMetric, Transaction } from '../types';
 import { downloadChartAsPng, downloadCsv } from '../lib/dashboardExports';
+import { RiskTierChart, ScoreDistributionChart, TransactionTimelineChart } from '../components/DashboardCharts';
 
 const REQUEST_TIMEOUT_MS = 240_000;
 const PAGE_SIZE = 200;
@@ -61,14 +46,6 @@ const TIER_COLORS: Record<string, string> = {
   MEDIUM: '#f59e0b',
   HIGH: '#f97316',
   CRITICAL: '#ef4444',
-};
-const CHART_TOOLTIP_STYLE: React.CSSProperties = {
-  backgroundColor: 'var(--surface-elevated)',
-  border: '1px solid var(--border)',
-  borderRadius: 10,
-  color: 'var(--text)',
-  boxShadow: '0 12px 30px rgba(2, 6, 23, 0.16)',
-  fontSize: 12,
 };
 
 type DatePreset = '7d' | '30d' | 'custom';
@@ -295,7 +272,7 @@ interface KpiCardProps {
   reducedMotion: boolean;
 }
 
-const KpiCard: React.FC<KpiCardProps> = ({
+const KpiCard: React.FC<KpiCardProps> = React.memo(({
   label,
   help,
   icon,
@@ -316,8 +293,8 @@ const KpiCard: React.FC<KpiCardProps> = ({
     ) : (
       <>
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <h2 className="truncate text-[10px] font-bold uppercase tracking-[0.13em] text-muted sm:text-[11px]">{label}</h2>
+          <div className="flex min-w-0 flex-1 items-start gap-1.5">
+            <h2 className="min-w-0 flex-1 whitespace-normal break-words text-[10px] font-bold uppercase leading-snug tracking-[0.08em] text-muted sm:text-[11px] sm:tracking-[0.1em]">{label}</h2>
             <Tooltip content={help} placement="top">
               <button type="button" aria-label={`About ${label}`} className="rounded-full text-muted hover:text-primary focus:text-primary">
                 <Info className="h-3.5 w-3.5" aria-hidden="true" />
@@ -335,7 +312,7 @@ const KpiCard: React.FC<KpiCardProps> = ({
       </>
     )}
   </article>
-);
+));
 
 interface ChartPanelProps {
   title: string;
@@ -699,17 +676,7 @@ export const Dashboard: React.FC = () => {
           onExport={() => void exportChart(scoreChartRef, 'risk-score-distribution.png')}
         >
           {loadingTransactions ? <ChartSkeleton /> : transactionsError ? <PanelFailure message={transactionsError} onRetry={() => void fetchData()} /> : scoreDistribution.length === 0 || transactionTotal === 0 ? <ChartEmpty message="No transactions in this date window." /> : (
-            <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={scoreDistribution} margin={{ top: 10, right: 12, left: 0, bottom: 22 }}>
-                <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" vertical={false} />
-                <XAxis dataKey="bucket" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} label={{ value: 'Fraud probability', position: 'insideBottom', offset: -12, fill: 'var(--muted)', fontSize: 10 }} />
-                <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={38} label={{ value: 'Transactions', angle: -90, position: 'insideLeft', fill: 'var(--muted)', fontSize: 10 }} />
-                <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(value) => [formatNumber(Number(value)), 'Transactions']} labelFormatter={(label) => `Score ${label}`} />
-                <Bar dataKey="count" name="Transactions" radius={[7, 7, 0, 0]} maxBarSize={64}>
-                  {scoreDistribution.map((bucket) => <Cell key={bucket.bucket} fill={bucket.color} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            <ScoreDistributionChart data={scoreDistribution} />
           )}
         </ChartPanel>
 
@@ -721,27 +688,7 @@ export const Dashboard: React.FC = () => {
           onExport={() => void exportChart(tierChartRef, 'risk-tier-breakdown.png')}
         >
           {loadingTransactions ? <ChartSkeleton /> : transactionsError ? <PanelFailure message={transactionsError} onRetry={() => void fetchData()} /> : tierBreakdown.length === 0 ? <ChartEmpty message="No scored transactions in this date window." /> : (
-            <div className="relative h-[250px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={tierBreakdown} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="82%" paddingAngle={3} stroke="var(--surface)" strokeWidth={3}>
-                    {tierBreakdown.map((tier) => <Cell key={tier.name} fill={tier.color} />)}
-                  </Pie>
-                  <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(value, name) => [formatNumber(Number(value)), name]} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pb-5">
-                <span className="font-mono text-2xl font-semibold text-text">{formatNumber(transactions.length)}</span>
-                <span className="text-[10px] uppercase tracking-widest text-muted">transactions</span>
-              </div>
-              <div className="absolute inset-x-0 bottom-0 flex flex-wrap justify-center gap-x-4 gap-y-1">
-                {tierBreakdown.map((tier) => (
-                  <span key={tier.name} className="inline-flex items-center gap-1.5 text-[10px] text-muted">
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: tier.color }} />{tier.name} {formatNumber(tier.value)}
-                  </span>
-                ))}
-              </div>
-            </div>
+            <RiskTierChart data={tierBreakdown} total={transactions.length} />
           )}
         </ChartPanel>
 
@@ -754,22 +701,7 @@ export const Dashboard: React.FC = () => {
           className="xl:col-span-2"
         >
           {loadingTransactions ? <ChartSkeleton /> : transactionsError ? <PanelFailure message={transactionsError} onRetry={() => void fetchData()} /> : transactions.length === 0 ? <ChartEmpty message="No transaction activity for this date window." /> : (
-            <ResponsiveContainer width="100%" height={270}>
-              <AreaChart data={timeSeries} margin={{ top: 12, right: 14, left: 2, bottom: 18 }}>
-                <defs>
-                  <linearGradient id="transactionVolumeFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.34} />
-                    <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" vertical={false} />
-                <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} minTickGap={14} label={{ value: timeSeries.length && timeSeries.length < 10 ? 'Date' : 'Date range', position: 'insideBottom', offset: -12, fill: 'var(--muted)', fontSize: 10 }} />
-                <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={42} label={{ value: 'Transactions', angle: -90, position: 'insideLeft', fill: 'var(--muted)', fontSize: 10 }} />
-                <RechartsTooltip contentStyle={CHART_TOOLTIP_STYLE} formatter={(value) => [formatNumber(Number(value)), 'Transactions']} labelFormatter={(label) => `Period: ${label}`} />
-                <Legend verticalAlign="top" align="right" height={24} wrapperStyle={{ fontSize: 11, color: 'var(--muted)' }} />
-                <Area type="monotone" name="Transactions" dataKey="transactions" stroke="#38bdf8" strokeWidth={2.5} fill="url(#transactionVolumeFill)" activeDot={{ r: 5, strokeWidth: 0 }} />
-              </AreaChart>
-            </ResponsiveContainer>
+            <TransactionTimelineChart data={timeSeries} />
           )}
         </ChartPanel>
       </div>
