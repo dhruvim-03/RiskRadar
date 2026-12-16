@@ -1,7 +1,8 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { Sidebar } from './components/Sidebar';
+import { TopBar } from './components/TopBar';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 const Login = lazy(() => import('./pages/Login').then((module) => ({ default: module.Login })));
@@ -16,12 +17,34 @@ const DesignPreview = lazy(() =>
 );
 
 const AppLayout: React.FC = () => {
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('riskradar-sidebar-collapsed') === 'true');
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((current) => !current);
+  }, []);
+  const closeMobile = useCallback(() => {
+    setMobileOpen(false);
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem('riskradar-sidebar-collapsed', String(collapsed));
+  }, [collapsed]);
+
   return (
     <div className="app-canvas min-h-screen flex flex-col md:flex-row text-text">
-      <Sidebar />
-      <main className="flex-1 min-w-0 p-4 sm:p-7 xl:p-9 max-w-[1720px] mx-auto w-full">
-        <Outlet />
-      </main>
+      <Sidebar
+        collapsed={collapsed}
+        onToggleCollapse={toggleCollapsed}
+        mobileOpen={mobileOpen}
+        onCloseMobile={closeMobile}
+      />
+      <div className="flex-1 min-w-0 flex flex-col">
+        <TopBar onOpenMobileMenu={() => setMobileOpen(true)} />
+        <main className="flex-1 min-w-0 p-4 sm:p-7 xl:p-9 max-w-[1720px] mx-auto w-full">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 };

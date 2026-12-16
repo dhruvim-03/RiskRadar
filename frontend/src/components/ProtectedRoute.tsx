@@ -1,8 +1,9 @@
 import React from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { UserRole } from '../types';
+import { Badge, Button, Card, CardContent } from './ui';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -18,24 +19,29 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
 
   if (requiredRole && user?.role !== requiredRole) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-6 bg-background">
-        <div className="max-w-md w-full bg-surface border border-border rounded-xl p-8 text-center shadow-sm">
-          <div className="w-12 h-12 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center mx-auto mb-4">
-            <ShieldAlert className="w-6 h-6" />
-          </div>
-          <h2 className="text-xl font-bold text-text mb-2">Access Restricted</h2>
-          <p className="text-sm text-muted mb-6">
-            You do not have the necessary permissions to access this administrative control surface.
-            Only users with the <span className="font-mono font-semibold text-text">ADMIN</span> role can view this section.
-          </p>
-          <a
-            href="/dashboard"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary/90 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Return to Dashboard
-          </a>
-        </div>
+      <div className="min-h-[70vh] flex items-center justify-center p-4 sm:p-6">
+        <Card variant="elevated" className="max-w-md w-full animate-scale-in">
+          <CardContent className="p-6 sm:p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-risk-critical-bg border border-risk-critical-border text-risk-critical flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <Badge variant="danger" size="sm" className="font-mono">
+              403 · ACCESS RESTRICTED
+            </Badge>
+            <h2 className="text-xl font-bold text-text">No access to this area</h2>
+            <p className="text-sm text-muted leading-relaxed">
+              You do not have permission to view this administrative control surface. Only accounts with the{' '}
+              <span className="font-mono font-semibold text-text">{requiredRole}</span> role can access it.
+            </p>
+            <div className="pt-2">
+              <Link to="/dashboard">
+                <Button variant="primary" leftIcon={<ArrowLeft className="w-4 h-4" />}>
+                  Return to Dashboard
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     );
   }
