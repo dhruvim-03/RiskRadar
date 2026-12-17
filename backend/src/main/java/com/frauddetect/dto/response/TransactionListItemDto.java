@@ -20,4 +20,5 @@ public class TransactionListItemDto {
     private String riskTier;
     private BigDecimal fraudProbability;
     private Instant transactionTime;
+    private Instant scoredAt;
 }

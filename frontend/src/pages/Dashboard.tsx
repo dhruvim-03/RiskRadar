@@ -30,6 +30,7 @@ import { Tooltip } from '../components/ui';
 import { DashboardSummary, DriftMetric, Transaction } from '../types';
 import { downloadChartAsPng, downloadCsv } from '../lib/dashboardExports';
 import { RiskTierChart, ScoreDistributionChart, TransactionTimelineChart } from '../components/DashboardCharts';
+import { formatChartDate, formatDate, formatDateTime, formatTime } from '../lib/dateTime';
 
 const REQUEST_TIMEOUT_MS = 240_000;
 const PAGE_SIZE = 200;
@@ -85,7 +86,7 @@ function makeDateWindow(preset: DatePreset, customStart: string, customEnd: stri
     return {
       startDate: start.toISOString(),
       endDate: end.toISOString(),
-      label: `${start.toLocaleDateString()} – ${end.toLocaleDateString()}`,
+      label: `${formatDate(start)} – ${formatDate(end)}`,
     };
   }
 
@@ -152,15 +153,17 @@ function getTransactionsOverTime(rows: Transaction[], startDate?: string, endDat
   const start = new Date(startDate);
   const end = new Date(endDate);
   const dayMs = 24 * 60 * 60 * 1000;
-  const spanDays = Math.max(1, Math.ceil((end.getTime() - start.getTime()) / dayMs));
-  const bucketDays = spanDays > 90 ? 7 : 1;
   const startOfDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  const count = Math.ceil(spanDays / bucketDays);
+  const endOfDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  const spanDays = Math.max(1, Math.floor((endOfDay.getTime() - startOfDay.getTime()) / dayMs) + 1);
+  const bucketDays = 1;
+  const count = spanDays;
   const buckets = Array.from({ length: count }, (_, index) => {
     const date = new Date(startOfDay.getTime() + index * bucketDays * dayMs);
     return {
       key: date.toISOString().slice(0, 10),
-      label: date.toLocaleDateString([], { month: 'short', day: 'numeric' }),
+      label: formatChartDate(date),
+      fullDate: formatDate(date),
       transactions: 0,
     };
   });
@@ -181,9 +184,10 @@ function getDriftSeries(metrics: DriftMetric[]): DriftSeries[] {
   }, {});
   return Object.entries(grouped)
     .map(([name, values]) => {
-      const ordered = [...values].sort(
+      const ordered = values.filter(metric => !metric.insufficientData && metric.driftScore != null).sort(
         (a, b) => new Date(a.windowEnd).getTime() - new Date(b.windowEnd).getTime()
       );
+      if (!ordered.length) return null;
       return {
         name,
         latest: ordered[ordered.length - 1],
@@ -192,7 +196,7 @@ function getDriftSeries(metrics: DriftMetric[]): DriftSeries[] {
           psi: Number(metric.driftScore),
         })),
       };
-    })
+    }).filter((series): series is DriftSeries => series !== null)
     .sort((a, b) => Number(b.latest.thresholdBreached) - Number(a.latest.thresholdBreached)
       || Number(b.latest.driftScore) - Number(a.latest.driftScore));
 }
@@ -213,10 +217,7 @@ function formatPercent(value: number): string {
 }
 
 function formatTimestamp(value?: string | null): string {
-  if (!value) return 'Unavailable';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Unavailable';
-  return date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  return value ? formatTime(value) : 'No scores yet';
 }
 
 function useReducedMotionPreference(): boolean {
@@ -265,6 +266,7 @@ interface KpiCardProps {
   help: string;
   icon: React.ReactNode;
   value: number | string | null;
+  valueTitle?: string;
   format?: (value: number) => string;
   loading: boolean;
   colorClass: string;
@@ -277,6 +279,7 @@ const KpiCard: React.FC<KpiCardProps> = React.memo(({
   help,
   icon,
   value,
+  valueTitle,
   format = formatNumber,
   loading,
   colorClass,
@@ -305,7 +308,7 @@ const KpiCard: React.FC<KpiCardProps> = React.memo(({
             {icon}
           </div>
         </div>
-        <div className="mt-4 min-h-9 truncate font-mono text-[1.65rem] font-semibold leading-tight tracking-tight text-text sm:text-3xl">
+        <div title={valueTitle || (typeof value === 'string' ? value : undefined)} className="mt-4 min-h-9 truncate font-mono text-[1.65rem] font-semibold leading-tight tracking-tight text-text sm:text-3xl">
           {typeof value === 'number' ? <CountValue value={value} format={format} reducedMotion={reducedMotion} /> : value || '—'}
         </div>
         <p className="mt-2 truncate text-[11px] text-muted">{footnote}</p>
@@ -466,6 +469,7 @@ export const Dashboard: React.FC = () => {
     [dateWindow.endDate, dateWindow.startDate, transactions]
   );
   const driftSeries = useMemo(() => getDriftSeries(driftMetrics), [driftMetrics]);
+  // High-risk is defined as HIGH or CRITICAL everywhere in the dashboard.
   const alertCount = transactions.filter((transaction) =>
     ['HIGH', 'CRITICAL'].includes(String(transaction.riskTier).toUpperCase())
   ).length;
@@ -550,7 +554,7 @@ export const Dashboard: React.FC = () => {
         </div>
         <div className="relative mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-4 text-[11px] text-blue-100/70">
           <span className="inline-flex items-center gap-1.5"><Cpu className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true" /> Model {summary?.activeModelVersion || 'unavailable'}</span>
-          <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true" /> Refreshed {lastUpdated?.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) || '—'}</span>
+          <span className="inline-flex items-center gap-1.5"><Clock3 className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true" /> Refreshed {lastUpdated ? formatTime(lastUpdated) : '—'}</span>
           <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true" /> {dateWindow.label}</span>
         </div>
       </section>
@@ -621,7 +625,7 @@ export const Dashboard: React.FC = () => {
           format={formatPercent}
           loading={loadingTransactions}
           colorClass="bg-risk-high-bg text-risk-high"
-          footnote={`${formatNumber(alertCount)} high-risk alerts`}
+          footnote={`${formatNumber(alertCount)} HIGH / CRITICAL alerts`}
           reducedMotion={reducedMotion}
         />
         <KpiCard
@@ -659,7 +663,8 @@ export const Dashboard: React.FC = () => {
           label="Last scored"
           help="Most recent scoredAt timestamp returned for transactions in the selected date window."
           icon={<Clock3 className="h-4 w-4" />}
-          value={transactionsError ? null : latestScoredAt ? formatTimestamp(latestScoredAt) : 'No score time'}
+          value={transactionsError ? null : latestScoredAt ? formatTimestamp(latestScoredAt) : 'No scores yet'}
+          valueTitle={latestScoredAt ? formatTimestamp(latestScoredAt) : undefined}
           loading={loadingTransactions}
           colorClass="bg-emerald-500/10 text-emerald-600 dark:text-emerald-300"
           footnote="From transaction scoring time"
@@ -742,7 +747,7 @@ export const Dashboard: React.FC = () => {
                       <td className="px-3 py-3 text-right font-mono text-text">${Number(transaction.amount).toFixed(2)}</td>
                       <td className="px-3 py-3 text-right font-mono font-semibold text-text">{formatPercent(Number(transaction.fraudProbability))}</td>
                       <td className="px-3 py-3"><RiskBadge riskTier={transaction.riskTier} size="sm" /></td>
-                      <td className="whitespace-nowrap px-3 py-3 text-muted">{formatTimestamp(transaction.scoredAt || transaction.transactionTime)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-muted"><time dateTime={transaction.scoredAt || transaction.transactionTime} title={formatDateTime(transaction.scoredAt || transaction.transactionTime)}>{formatTimestamp(transaction.scoredAt || transaction.transactionTime)}</time></td>
                     </tr>
                   ))}
                 </tbody>
@@ -777,7 +782,7 @@ export const Dashboard: React.FC = () => {
                     <div className="min-w-0 flex-1 pt-0.5">
                       <div className="flex items-start justify-between gap-2">
                         <Link to={`/transactions/${transaction.transactionId}`} className="truncate text-xs font-semibold text-text hover:text-primary">{transaction.transactionRef}</Link>
-                        <span className="shrink-0 text-[10px] text-muted">{new Date(transaction.scoredAt || transaction.transactionTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        <time dateTime={transaction.scoredAt || transaction.transactionTime} title={formatTimestamp(transaction.scoredAt || transaction.transactionTime)} className="shrink-0 text-[10px] text-muted">{formatTime(transaction.scoredAt || transaction.transactionTime)}</time>
                       </div>
                       <p className="mt-1 text-[11px] leading-relaxed text-muted">{flagged ? 'Flagged for priority review' : 'Transaction scored'} · {formatPercent(Number(transaction.fraudProbability))} probability</p>
                     </div>

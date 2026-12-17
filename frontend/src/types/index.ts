@@ -25,13 +25,13 @@ export interface Transaction {
   amount: number;
   merchantCategory?: string;
   transactionTime: string;
+  scoredAt?: string;
   rawFeatures?: Record<string, number | string>;
   fraudProbability: number;
   riskTier: 'LOW' | 'MEDIUM' | 'HIGH' | string;
   shapTopFeatures?: ShapFeature[];
   modelVersion?: string;
   isConfirmedFraud?: boolean | null;
-  scoredAt?: string;
 }
 
 export interface TransactionPageResponse {
@@ -59,8 +59,13 @@ export interface DriftMetric {
   featureName: string;
   windowStart: string;
   windowEnd: string;
-  driftScore: number;
+  driftScore: number | null;
   thresholdBreached: boolean;
+  sampleCount?: number;
+  minimumSampleSize?: number;
+  insufficientData?: boolean;
+  isDemo?: boolean;
+  threshold?: number;
 }
 
 export interface ModelVersion {

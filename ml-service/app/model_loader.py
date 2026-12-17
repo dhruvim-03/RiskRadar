@@ -152,12 +152,26 @@ class ModelManager:
         return prob, risk_tier, top_5
 
     def get_info(self) -> Dict[str, Any]:
+        reference_path = os.path.join(self.models_dir, self.active_version, "reference_distribution.json")
+        try:
+            with open(reference_path, "r", encoding="utf-8") as reference_file:
+                reference_distribution = json.load(reference_file)
+        except (OSError, json.JSONDecodeError):
+            reference_distribution = {}
+        importances = getattr(self.model, "feature_importances_", None)
+        model_features = self.metadata.get("features") or FEATURE_NAMES
+        feature_importances = {
+            name: float(value)
+            for name, value in zip(model_features, importances if importances is not None else [])
+        }
         return {
             "version": self.active_version,
             "pr_auc": self.metadata.get("pr_auc"),
             "precision": self.metadata.get("precision"),
             "recall": self.metadata.get("recall"),
-            "features": FEATURE_NAMES,
+            "features": model_features,
+            "feature_importances": feature_importances,
+            "reference_distribution": reference_distribution,
             "trained_at": self.metadata.get("trained_at"),
             "is_active": True
         }

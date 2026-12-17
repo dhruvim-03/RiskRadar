@@ -33,5 +33,7 @@ class ModelInfoResponse(BaseModel):
     precision: Optional[float] = None
     recall: Optional[float] = None
     features: List[str]
+    feature_importances: Dict[str, float] = Field(default_factory=dict)
+    reference_distribution: Dict[str, List[float]] = Field(default_factory=dict)
     trained_at: Optional[str] = None
     is_active: bool

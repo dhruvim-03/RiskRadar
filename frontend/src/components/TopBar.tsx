@@ -21,7 +21,7 @@ export interface TopBarProps {
   onOpenMobileMenu: () => void;
 }
 
-type SystemHealthStatus = 'checking' | 'operational' | 'waking' | 'down';
+type SystemHealthStatus = 'checking' | 'operational' | 'degraded' | 'waking' | 'down';
 
 interface BreadcrumbSegment {
   label: string;
@@ -72,11 +72,14 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
   const breadcrumbs = useMemo(() => getBreadcrumbs(pathname), [pathname]);
 
   const pollHealth = useCallback(async () => {
+    if (document.hidden) return;
     setHealthChecking(true);
     try {
       const data = await checkHealth(12000);
-      if (data?.status === 'UP') {
+      if (data?.status === 'UP' && data.mlService !== 'DOWN') {
         setHealthStatus('operational');
+      } else if (data?.status === 'DEGRADED' || (data?.status === 'UP' && data.mlService === 'DOWN')) {
+        setHealthStatus('degraded');
       } else {
         setHealthStatus('down');
       }
@@ -95,16 +98,26 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
   }, []);
 
   useEffect(() => {
-    void pollHealth();
-    const interval = setInterval(() => {
+    let interval: number | undefined;
+    const startPolling = () => {
+      if (document.hidden) return;
       void pollHealth();
-    }, 60000);
+      if (interval === undefined) interval = window.setInterval(() => void pollHealth(), 60000);
+    };
+    const stopPolling = () => {
+      if (interval !== undefined) window.clearInterval(interval);
+      interval = undefined;
+    };
+    const onVisibilityChange = () => document.hidden ? stopPolling() : startPolling();
+    startPolling();
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const offWaking = apiEvents.on('waking', () => setHealthStatus('waking'));
-    const offAwake = apiEvents.on('awake', () => setHealthStatus('operational'));
+    const offAwake = apiEvents.on('awake', () => void pollHealth());
 
     return () => {
-      clearInterval(interval);
+      stopPolling();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       offWaking();
       offAwake();
     };
@@ -205,17 +218,23 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenMobileMenu }) => {
       dotClass: 'bg-risk-low',
       pillClass: 'border-risk-low-border bg-risk-low-bg text-risk-low',
     },
-    waking: {
-      label: 'Waking up...',
-      shortLabel: 'Waking up...',
-      dotClass: 'bg-risk-medium animate-pulse',
+    degraded: {
+      label: 'Partially available · ML service unreachable',
+      shortLabel: 'Degraded',
+      dotClass: 'bg-risk-medium',
       pillClass: 'border-risk-medium-border bg-risk-medium-bg text-risk-medium',
     },
+    waking: {
+      label: 'Waking up server… this can take up to a minute',
+      shortLabel: 'Waking up',
+      dotClass: 'bg-slate-400 animate-pulse',
+      pillClass: 'border-border bg-surface-muted text-muted',
+    },
     down: {
-      label: 'Down',
-      shortLabel: 'Down',
-      dotClass: 'bg-risk-critical',
-      pillClass: 'border-risk-critical-border bg-risk-critical-bg text-risk-critical',
+      label: 'Server offline · retry health check',
+      shortLabel: 'Offline',
+      dotClass: 'bg-slate-400',
+      pillClass: 'border-border bg-surface-muted text-muted',
     },
   }[healthStatus];
 

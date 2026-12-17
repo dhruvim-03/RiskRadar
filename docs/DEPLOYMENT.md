@@ -64,6 +64,8 @@ Set these variables in the Render dashboard:
 
 The configured demo user is always assigned the Analyst role. The backend hashes the password in PostgreSQL and recreates/resets this account at startup. Choose a username that is not already used by an Admin account; startup fails closed if it collides with a non-Analyst account.
 
+For drift configuration, the backend defaults to `DRIFT_PSI_THRESHOLD=0.20`, `DRIFT_MIN_SAMPLE_SIZE=100`, `DRIFT_TOP_FEATURES=10`, and `DEMO_DRIFT_SEED_ENABLED=false`. Add these variables in Render only if you need to override the defaults; keep demo seeding disabled for real-data reporting.
+
 ## 5. Deploy the React frontend on Vercel
 
 Import the GitHub repo into Vercel and set **Root Directory** to `frontend`. Use build command `npm run build` and output directory `dist`. Add these Vercel environment variables for Production:
@@ -72,6 +74,7 @@ Import the GitHub repo into Vercel and set **Root Directory** to `frontend`. Use
 |---|---|
 | `VITE_API_BASE_URL` | `https://<spring-service>.onrender.com/api` |
 | `VITE_API_TIMEOUT_MS` | `240000` |
+| `VITE_SITE_URL` | The exact public Vercel origin, such as `https://<project>.vercel.app` (public metadata URL, not a secret) |
 
 Vite variables are public in the built frontend. Do not set demo credentials, `JWT_SECRET`, database credentials, or `ML_SERVICE_INTERNAL_KEY` in Vercel. If you enable the server-side demo Analyst, share its login details separately and enter them through the normal login form.
 
@@ -85,6 +88,43 @@ Deploy, copy the production origin (such as `https://<project>.vercel.app`), put
 - PostgreSQL: check the Supabase project health in its dashboard. In local Compose, the `postgres` container uses `pg_isready` as its Docker health check.
 
 Then open the Vercel link and sign in through the normal login form or register an Analyst account. Submit a disposable transaction and confirm its detail page loads. A public demo account is shared; periodically clear demo data if needed.
+
+## 7. Optional demo transactions
+
+The application does not automatically populate transaction or drift history. To create demo transactions, run the helper locally with Python and the ULB `creditcard.csv` file. It samples exactly `--count` rows, including exactly `--fraud-count` source fraud examples, then submits each transaction through the authenticated Spring scoring endpoint so the deployed model produces the stored score and SHAP explanation.
+
+Set these environment variables in your shell first; enter the Analyst username and password at runtime and never commit them:
+
+```powershell
+$env:BASE_URL = 'https://<spring-service>.onrender.com'
+$env:API_USERNAME = Read-Host 'Analyst username'
+$securePassword = Read-Host 'Analyst password' -AsSecureString
+$env:API_PASSWORD = [System.Net.NetworkCredential]::new('', $securePassword).Password
+python scripts/seed_demo_transactions.py --csv 'C:\path\to\creditcard.csv' --count 200 --fraud-count 15
+Remove-Item Env:API_PASSWORD
+```
+
+The script retries network and Render 502/503/504 responses with backoff. It prints progress and HTTP status only; it does not print credentials or bearer tokens. Use a dedicated demo Analyst because the created rows remain in the database and will affect dashboard summaries and drift sample counts.
+
+To remove the older `TEST-*` and `TX-*` demo rows manually, first inspect the matching rows, then run the following in the Supabase SQL editor only after confirming the result. This is opt-in and is never run by the application:
+
+```sql
+SELECT id, transaction_ref, transaction_time
+FROM transactions
+WHERE transaction_ref LIKE 'TEST-%' OR transaction_ref LIKE 'TX-%'
+ORDER BY id;
+
+BEGIN;
+DELETE FROM transactions
+WHERE transaction_ref LIKE 'TEST-%' OR transaction_ref LIKE 'TX-%';
+COMMIT;
+```
+
+`fraud_scores.transaction_id` is declared `ON DELETE CASCADE`, so deleting those transaction records also removes their associated score rows. This query intentionally targets only the two requested prefixes; back up the database and verify the preview before running it.
+
+## Existing database schema update
+
+For existing Supabase databases, apply [`database/migrations/V2__utc_drift_samples.sql`](../database/migrations/V2__utc_drift_samples.sql) once in the Supabase SQL editor before deploying the matching backend. This repository does not configure Flyway or Liquibase, so the migration is not automatically executed. It converts timestamp columns to UTC-aware PostgreSQL timestamps, allows null PSI for insufficient samples, adds sample/demo/threshold columns, removes identified synthetic legacy drift rows, and aligns the model registry to the saved active v2 metadata. Fresh databases created from `database/init.sql` already have the new columns and do not need this migration. Deploy the backend after migration; deploy the ML service if its model-info response has not yet been updated; then rebuild and deploy Vercel so the matching frontend ships.
 
 ## Local Docker Compose notes
 

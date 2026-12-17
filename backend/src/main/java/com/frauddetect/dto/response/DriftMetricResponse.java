@@ -18,4 +18,10 @@ public class DriftMetricResponse {
     private Instant windowEnd;
     private BigDecimal driftScore;
     private boolean thresholdBreached;
+    private Integer sampleCount;
+    private Integer minimumSampleSize;
+    private boolean insufficientData;
+    @com.fasterxml.jackson.annotation.JsonProperty("isDemo")
+    private boolean isDemo;
+    private BigDecimal threshold;
 }

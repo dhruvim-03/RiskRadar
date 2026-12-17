@@ -93,6 +93,17 @@ public class MlClient {
         }
     }
 
+    public boolean isHealthy() {
+        try {
+            Map<String, Object> response = mlWebClient.get().uri("/health").retrieve()
+                    .bodyToMono(new ParameterizedTypeReference<Map<String, Object>>() {})
+                    .timeout(Duration.ofSeconds(Math.min(timeoutSeconds, 5))).block();
+            return response != null && "UP".equals(response.get("status"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     public Map<String, Object> getJobStatus(String jobId) {
         log.info("Checking ML training job status for {}", jobId);
         try {

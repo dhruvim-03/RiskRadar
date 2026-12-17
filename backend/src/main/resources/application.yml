@@ -40,6 +40,9 @@ app:
     cron: ${DRIFT_CRON:0 0 */4 * * *}
     psi-threshold: ${DRIFT_PSI_THRESHOLD:0.20}
     window-days: ${DRIFT_WINDOW_DAYS:7}
+    min-sample-size: ${DRIFT_MIN_SAMPLE_SIZE:100}
+    top-features: ${DRIFT_TOP_FEATURES:10}
+    demo-seed-enabled: ${DEMO_DRIFT_SEED_ENABLED:false}
 
 logging:
   level:

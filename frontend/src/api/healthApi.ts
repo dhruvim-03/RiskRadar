@@ -3,6 +3,7 @@ import axios from 'axios';
 export interface HealthResponse {
   status: 'UP' | 'DOWN' | string;
   database?: string;
+  mlService?: string;
 }
 
 export function getHealthUrl(): string {

@@ -30,7 +30,9 @@ public class DashboardService {
     @Transactional(readOnly = true)
     public DashboardSummaryResponse getSummary() {
         long totalTransactions = transactionRepository.count();
-        long highRiskCount = fraudScoreRepository.countByRiskTier("HIGH");
+        // Match the dashboard definition: flagged means HIGH or CRITICAL.
+        long highRiskCount = fraudScoreRepository.countByRiskTier("HIGH")
+                + fraudScoreRepository.countByRiskTier("CRITICAL");
 
         BigDecimal flaggedRate = BigDecimal.ZERO;
         if (totalTransactions > 0) {

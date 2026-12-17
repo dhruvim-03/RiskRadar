@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
+  Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 
@@ -13,7 +13,7 @@ const formatNumber = (value: number) => numberFormat.format(value);
 
 export interface ScoreBucket { bucket: string; count: number; color: string }
 export interface RiskTierCount { name: string; value: number; color: string }
-export interface TimePoint { label: string; transactions: number }
+export interface TimePoint { label: string; fullDate: string; transactions: number }
 
 export const ScoreDistributionChart = React.memo(({ data }: { data: ScoreBucket[] }) => (
   <div aria-label="Risk score distribution chart" role="img">
@@ -56,15 +56,14 @@ RiskTierChart.displayName = 'RiskTierChart';
 export const TransactionTimelineChart = React.memo(({ data }: { data: TimePoint[] }) => (
   <div aria-label="Transactions over time chart" role="img">
     <ResponsiveContainer width="100%" height={270}>
-      <AreaChart data={data} margin={{ top: 12, right: 14, left: 2, bottom: 18 }}>
-        <defs><linearGradient id="transactionVolumeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#38bdf8" stopOpacity={0.34} /><stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} /></linearGradient></defs>
+      <BarChart data={data} margin={{ top: 12, right: 14, left: 2, bottom: 18 }}>
         <CartesianGrid stroke="var(--border)" strokeDasharray="4 4" vertical={false} />
         <XAxis dataKey="label" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={{ stroke: 'var(--border)' }} tickLine={false} minTickGap={14} label={{ value: data.length && data.length < 10 ? 'Date' : 'Date range', position: 'insideBottom', offset: -12, fill: 'var(--muted)', fontSize: 10 }} />
         <YAxis allowDecimals={false} tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} width={42} label={{ value: 'Transactions', angle: -90, position: 'insideLeft', fill: 'var(--muted)', fontSize: 10 }} />
-        <Tooltip contentStyle={tooltipStyle} formatter={(value) => [formatNumber(Number(value)), 'Transactions']} labelFormatter={(label) => `Period: ${label}`} />
+        <Tooltip contentStyle={tooltipStyle} formatter={(value) => [formatNumber(Number(value)), 'Transactions']} labelFormatter={(label, payload) => `Date: ${payload?.[0]?.payload?.fullDate || label} · Count: ${payload?.[0]?.payload?.transactions ?? 0}`} />
         <Legend verticalAlign="top" align="right" height={24} wrapperStyle={{ fontSize: 11, color: 'var(--muted)' }} />
-        <Area type="monotone" name="Transactions" dataKey="transactions" stroke="#38bdf8" strokeWidth={2.5} fill="url(#transactionVolumeFill)" activeDot={{ r: 5, strokeWidth: 0 }} />
-      </AreaChart>
+        <Bar name="Transactions" dataKey="transactions" fill="#38bdf8" radius={[4, 4, 0, 0]} maxBarSize={24} minPointSize={2} />
+      </BarChart>
     </ResponsiveContainer>
   </div>
 ));

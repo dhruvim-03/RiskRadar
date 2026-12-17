@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 @Service
 @RequiredArgsConstructor
@@ -62,13 +63,19 @@ public class TransactionService {
         MlScoreResponse mlResponse = mlClient.score(mlRequest);
 
         // 3. Persist raw Transaction
+        Map<String, Object> persistedFeatures = new LinkedHashMap<>();
+        if (request.getRawFeatures() != null) persistedFeatures.putAll(request.getRawFeatures());
+        persistedFeatures.put("amount_log", mlRequest.getAmountLog());
+        persistedFeatures.put("hour_of_day", mlRequest.getHourOfDay());
+        persistedFeatures.put("tx_count_last_1h_per_account", mlRequest.getTxCountLast1h());
+        persistedFeatures.put("tx_count_last_24h_per_account", mlRequest.getTxCountLast24h());
+        persistedFeatures.put("avg_amount_last_24h_per_account", mlRequest.getAvgAmountLast24h());
+        persistedFeatures.put("time_since_last_tx_per_account", mlRequest.getTimeSinceLastTx());
         String rawFeaturesJson = null;
-        if (request.getRawFeatures() != null) {
-            try {
-                rawFeaturesJson = objectMapper.writeValueAsString(request.getRawFeatures());
-            } catch (Exception e) {
-                log.warn("Failed to serialize raw features: {}", e.getMessage());
-            }
+        try {
+            rawFeaturesJson = objectMapper.writeValueAsString(persistedFeatures);
+        } catch (Exception e) {
+            log.warn("Failed to serialize engineered features: {}", e.getMessage());
         }
 
         Transaction transaction = Transaction.builder()
@@ -163,6 +170,7 @@ public class TransactionService {
                     .riskTier(fs != null ? fs.getRiskTier() : "UNKNOWN")
                     .fraudProbability(fs != null ? fs.getFraudProbability() : BigDecimal.ZERO)
                     .transactionTime(tx.getTransactionTime())
+                    .scoredAt(fs != null ? fs.getScoredAt() : tx.getCreatedAt())
                     .build();
         }).toList();
 

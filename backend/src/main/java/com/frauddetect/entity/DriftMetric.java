@@ -29,12 +29,28 @@ public class DriftMetric {
     @Column(name = "window_end", nullable = false)
     private Instant windowEnd;
 
-    @Column(name = "drift_score", nullable = false, precision = 8, scale = 5)
+    @Column(name = "drift_score", precision = 8, scale = 5)
     private BigDecimal driftScore; // PSI value
 
     @Column(name = "threshold_breached", nullable = false)
     @Builder.Default
     private Boolean thresholdBreached = false;
+
+    @Column(name = "sample_count", nullable = false)
+    @Builder.Default
+    private Integer sampleCount = 0;
+
+    @Column(name = "is_demo", nullable = false)
+    @Builder.Default
+    private Boolean isDemo = false;
+
+    @Column(name = "insufficient_data", nullable = false)
+    @Builder.Default
+    private Boolean insufficientData = false;
+
+    @Column(name = "psi_threshold", nullable = false, precision = 8, scale = 5)
+    @Builder.Default
+    private BigDecimal psiThreshold = new BigDecimal("0.20000");
 
     @Column(name = "computed_at", nullable = false, updatable = false)
     @Builder.Default
